@@ -20,6 +20,7 @@ struct PairState {
   price::PairHistory hist;   // alert ring + 24h chart
   bool alertPending = false; // alert fired while not on screen: toast when shown within the window
   uint32_t alertAtS = 0;     // nowS() when the alert fired
+  price::LevelWatch level;   // above/below price level alerts
 };
 
 struct Snapshot {
@@ -44,6 +45,9 @@ struct Snapshot {
 
   String view = "ticker";
   bool inverted = false;     // alert flash in progress
+  bool overlayOn = false;    // bold alert overlay on screen (payment or price level)
+  String overlayTitle, overlayBig, overlaySub;
+  int overlayQueued = 0;     // more alerts waiting behind the one shown
   uint8_t brightness = 255;  // effective (night mode applied)
 };
 

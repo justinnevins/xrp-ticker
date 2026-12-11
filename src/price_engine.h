@@ -68,4 +68,24 @@ class PairHistory {
   float curMinuteVal_ = 0;
 };
 
+// Price level alert for one pair. Fires once when the mid crosses a level and re-arms
+// after the price moves back past the level by kRearm (0.3%), so a price that hovers
+// at the level does not fire again and again. A level of 0 is off. Changing a level
+// re-arms from the current price without firing.
+class LevelWatch {
+ public:
+  static constexpr double kRearm = 0.003;
+  // +1 when mid crosses up through above, -1 when down through below, else 0.
+  int check(double mid, double above, double below);
+
+ private:
+  bool init_ = false;
+  double above_ = 0, below_ = 0;
+  bool armAbove_ = false, armBelow_ = false;
+};
+
+// Sparkline points from the chart buffer: n points spread over the whole history,
+// each the last minute of its bucket. Returns the number written (<= n).
+int sparkline(const PairHistory &h, float *out, int n);
+
 }  // namespace price

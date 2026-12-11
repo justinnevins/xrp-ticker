@@ -15,6 +15,7 @@ static bool gRaw = false;
 static uint32_t gRawSince = 0;
 static uint32_t gPressedAt = 0;
 static bool gSetupDone = false;  // 8 s reached for this press
+static bool gForAlert = false;   // press started while an alert was on screen: it only closes the alert
 
 void buttonBegin() {
   pinMode(PIN_BUTTON, INPUT_PULLUP);
@@ -36,10 +37,13 @@ void buttonLoop() {
     if (gStable) {
       gPressedAt = now;
       gSetupDone = false;
+      gForAlert = displayAlertActive();
     } else {
       uint32_t held = now - gPressedAt;
       displaySetupHold(-1);
-      if (!gSetupDone) {
+      if (!gSetupDone && gForAlert) {
+        displayAlertDismiss();
+      } else if (!gSetupDone) {
         if (held < kShortMs)
           displayNextView();
         else if (held < kSetupMs)

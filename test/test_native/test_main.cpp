@@ -7,6 +7,7 @@
 
 #include "config_schema.h"
 #include "currency.h"
+#include "payment.h"
 #include "price_engine.h"
 
 void setUp() {}
@@ -302,6 +303,142 @@ void test_chart_one_per_minute() {
   TEST_ASSERT_EQUAL_FLOAT(60.0f, h.chartAt(0));
 }
 
+
+// ---------- v2.1: alerts, payments, sparkline ----------
+
+static const char *ISS = "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B";
+static const char *ME = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De";
+
+void test_old_config_gains_new_keys() {
+  // Shape saved by 2.0.x: no payments, no levels, no sparkline.
+  const char *old = "{\"v\":1,\"wifi\":{\"ssid\":\"home\",\"pass\":\"secret123\"},\"device\":{\"name\":\"t1\",\"admin_pass\":\"\"},"
+                    "\"nodes\":[{\"url\":\"ws://192.168.1.5:6006/\",\"insecure\":false}],"
+                    "\"pairs\":[{\"label\":\"XRP/USD\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"symbol\":\"$\",\"decimals\":4}],"
+                    "\"price_source\":\"auto\",\"rotate_s\":0,\"min_refresh_s\":4,\"views\":[\"ticker\"],\"wallets\":[],"
+                    "\"alerts\":{\"pct\":2.0,\"window_min\":5,\"flash_s\":3},"
+                    "\"display\":{\"brightness\":200,\"flip\":true,\"shift\":true,\"tz\":\"UTC0\",\"night\":{\"on\":false,\"start\":\"22:00\",\"end\":\"07:00\",\"brightness\":16}}}";
+  JsonDocument in, out;
+  deserializeJson(in, old);
+  std::vector<CfgError> errs;
+  TEST_ASSERT_TRUE_MESSAGE(cfgMerge(JsonVariantConst(), in.as<JsonVariantConst>(), out, errs), cfgErrorsJson(errs).c_str());
+  TEST_ASSERT_EQUAL_STRING("home", out["wifi"]["ssid"]);
+  TEST_ASSERT_EQUAL_STRING("secret123", out["wifi"]["pass"]);
+  TEST_ASSERT_EQUAL(200, out["display"]["brightness"].as<int>());
+  TEST_ASSERT_TRUE(out["display"]["sparkline"].as<bool>());
+  TEST_ASSERT_EQUAL_STRING("", out["payments"]["address"]);
+  TEST_ASSERT_EQUAL(0, out["pairs"][0]["above"].as<int>());
+  Config c;
+  cfgToStruct(out, c);
+  TEST_ASSERT_TRUE(c.payAddress.empty());
+  TEST_ASSERT_EQUAL(0, c.payTimeoutS);
+  TEST_ASSERT_TRUE(c.payLed);
+  TEST_ASSERT_TRUE(c.sparkline);
+}
+
+void test_alert_rules() {
+  expectError("{\"payments\":{\"address\":\"rBAD\"}}", "payments.address", "Address is not a valid XRPL address");
+  expectError("{\"payments\":{\"min_xrp\":-1}}", "payments.min_xrp", "Minimum must be 0 or more XRP");
+  expectError("{\"payments\":{\"timeout_s\":3601}}", "payments.timeout_s", "Close after must be 0 (wait for PRG) to 3600 seconds");
+  expectError("{\"alerts\":{\"timeout_s\":-1}}", "alerts.timeout_s", "Close after must be 0 (wait for PRG) to 3600 seconds");
+  expectError("{\"pairs\":[{\"label\":\"A\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"above\":-2}]}",
+              "pairs[0].above", "Level must be 0 (off) or a positive price");
+  expectError("{\"pairs\":[{\"label\":\"A\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"above\":2,\"below\":3}]}",
+              "pairs[0].below", "Below must be lower than above");
+  expectOk("{\"payments\":{\"address\":\"rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De\",\"min_xrp\":0,\"timeout_s\":30,\"led\":false}}");
+  expectOk("{\"pairs\":[{\"label\":\"A\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"above\":2.5,\"below\":1.75}]}");
+}
+
+static bool parsePay(const std::string &json, payment::Pay &p) {
+  JsonDocument d;
+  deserializeJson(d, json);
+  return payment::parse(d.as<JsonVariantConst>(), ME, p);
+}
+
+static std::string txMsg(const char *amount, const char *delivered, const char *dest = nullptr, const char *result = "tesSUCCESS",
+                         bool validated = true, unsigned flags = 0) {
+  std::string s = "{\"type\":\"transaction\",\"validated\":";
+  s += validated ? "true" : "false";
+  s += ",\"engine_result\":\"" + std::string(result) + "\",\"transaction\":{\"TransactionType\":\"Payment\",\"Account\":\"";
+  s += ISS;
+  s += "\",\"Destination\":\"" + std::string(dest ? dest : ME) + "\",\"Amount\":" + amount + ",\"Flags\":" + std::to_string(flags) +
+       ",\"hash\":\"ABC\"},\"meta\":{\"TransactionResult\":\"" + result + "\"";
+  if (delivered) s += std::string(",\"delivered_amount\":") + delivered;
+  s += "}}";
+  return s;
+}
+
+void test_payment_parse() {
+  payment::Pay p;
+  TEST_ASSERT_TRUE(parsePay(txMsg("\"25000000\"", "\"25000000\""), p));
+  TEST_ASSERT_TRUE(p.xrp);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 25.0, p.value);
+  TEST_ASSERT_EQUAL_STRING("ABC", p.hash.c_str());
+  // partial payment: delivered_amount wins over Amount
+  TEST_ASSERT_TRUE(parsePay(txMsg("\"99000000\"", "\"1500000\"", nullptr, "tesSUCCESS", true, 0x20000), p));
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 1.5, p.value);
+  // IOU
+  const char *iou = "{\"currency\":\"524C555344000000000000000000000000000000\",\"issuer\":\"rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De\",\"value\":\"12.5\"}";
+  TEST_ASSERT_TRUE(parsePay(txMsg(iou, iou), p));
+  TEST_ASSERT_FALSE(p.xrp);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 12.5, p.value);
+  TEST_ASSERT_TRUE(payment::sameCurrency("524c555344000000000000000000000000000000", p.currency));
+  // no delivered_amount: Amount only without the partial flag
+  TEST_ASSERT_TRUE(parsePay(txMsg("\"2000000\"", nullptr), p));
+  TEST_ASSERT_FALSE(parsePay(txMsg("\"2000000\"", nullptr, nullptr, "tesSUCCESS", true, 0x20000), p));
+  TEST_ASSERT_FALSE(parsePay(txMsg("\"2000000\"", "\"unavailable\"", nullptr, "tesSUCCESS", true, 0x20000), p));
+  // rejects
+  TEST_ASSERT_FALSE(parsePay(txMsg("\"25000000\"", "\"25000000\"", ISS), p));                    // not to me
+  TEST_ASSERT_FALSE(parsePay(txMsg("\"25000000\"", "\"25000000\"", nullptr, "tecPATH_DRY"), p));  // failed
+  TEST_ASSERT_FALSE(parsePay(txMsg("\"25000000\"", "\"25000000\"", nullptr, "tesSUCCESS", false), p));  // not validated
+  TEST_ASSERT_FALSE(parsePay("{\"type\":\"ledgerClosed\"}", p));
+}
+
+void test_fmt_amount() {
+  TEST_ASSERT_EQUAL_STRING("25", payment::fmtAmount(25.0, 6).c_str());
+  TEST_ASSERT_EQUAL_STRING("1,250.5", payment::fmtAmount(1250.5, 6).c_str());
+  TEST_ASSERT_EQUAL_STRING("0.000001", payment::fmtAmount(0.000001, 6).c_str());
+  TEST_ASSERT_EQUAL_STRING("1,000,000", payment::fmtAmount(1000000.0, 2).c_str());
+  TEST_ASSERT_EQUAL_STRING("2.35", payment::fmtAmount(2.349, 2).c_str());
+}
+
+void test_level_watch() {
+  price::LevelWatch w;
+  TEST_ASSERT_EQUAL(0, w.check(2.00, 2.50, 1.80));  // arms
+  TEST_ASSERT_EQUAL(0, w.check(2.40, 2.50, 1.80));
+  TEST_ASSERT_EQUAL(1, w.check(2.51, 2.50, 1.80));  // crossed up
+  TEST_ASSERT_EQUAL(0, w.check(2.495, 2.50, 1.80));  // hovering: not re-armed yet
+  TEST_ASSERT_EQUAL(0, w.check(2.52, 2.50, 1.80));
+  TEST_ASSERT_EQUAL(0, w.check(2.40, 2.50, 1.80));  // moved back 4%: re-armed
+  TEST_ASSERT_EQUAL(1, w.check(2.60, 2.50, 1.80));
+  TEST_ASSERT_EQUAL(-1, w.check(1.79, 2.50, 1.80));  // crossed down
+  TEST_ASSERT_EQUAL(0, w.check(1.70, 2.50, 1.80));
+  // already past the level when set: no alert until it crosses again
+  price::LevelWatch v;
+  TEST_ASSERT_EQUAL(0, v.check(3.0, 2.5, 0));
+  TEST_ASSERT_EQUAL(0, v.check(3.1, 2.5, 0));
+  // changing a level re-arms without firing
+  TEST_ASSERT_EQUAL(0, v.check(3.1, 3.2, 0));
+  TEST_ASSERT_EQUAL(1, v.check(3.25, 3.2, 0));
+  // off
+  price::LevelWatch o;
+  TEST_ASSERT_EQUAL(0, o.check(1.0, 0, 0));
+  TEST_ASSERT_EQUAL(0, o.check(100.0, 0, 0));
+}
+
+void test_sparkline_points() {
+  price::PairHistory h;
+  h.reset(5);
+  float pts[70];
+  TEST_ASSERT_EQUAL(0, price::sparkline(h, pts, 70));
+  for (uint32_t m = 0; m < 10; m++) h.add((double)m + 1, m * 60);
+  TEST_ASSERT_EQUAL(10, price::sparkline(h, pts, 70));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, pts[0]);
+  for (uint32_t m = 10; m < 1440; m++) h.add((double)m + 1, m * 60);
+  TEST_ASSERT_EQUAL(70, price::sparkline(h, pts, 70));
+  TEST_ASSERT_EQUAL_FLOAT(1440.0f, pts[69]);  // newest minute is the last point
+  TEST_ASSERT_TRUE(pts[0] < pts[1]);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_currency_usd_kept);
@@ -320,5 +457,11 @@ int main(int, char **) {
   RUN_TEST(test_pct_over_window);
   RUN_TEST(test_one_alert_per_window);
   RUN_TEST(test_chart_one_per_minute);
+  RUN_TEST(test_old_config_gains_new_keys);
+  RUN_TEST(test_alert_rules);
+  RUN_TEST(test_payment_parse);
+  RUN_TEST(test_fmt_amount);
+  RUN_TEST(test_level_watch);
+  RUN_TEST(test_sparkline_points);
   return UNITY_END();
 }

@@ -133,4 +133,48 @@ bool PairHistory::chartRange(float &lo, float &hi) const {
   return true;
 }
 
+int LevelWatch::check(double mid, double above, double below) {
+  if (!has(mid)) return 0;
+  if (!init_ || above != above_ || below != below_) {
+    init_ = true;
+    above_ = above;
+    below_ = below;
+    armAbove_ = above > 0 && mid < above;
+    armBelow_ = below > 0 && mid > below;
+    return 0;
+  }
+  int r = 0;
+  if (above > 0) {
+    if (armAbove_ && mid >= above) {
+      armAbove_ = false;
+      r = 1;
+    } else if (!armAbove_ && mid < above * (1 - kRearm)) {
+      armAbove_ = true;
+    }
+  }
+  if (below > 0) {
+    if (armBelow_ && mid <= below) {
+      armBelow_ = false;
+      if (r == 0) r = -1;
+    } else if (!armBelow_ && mid > below * (1 + kRearm)) {
+      armBelow_ = true;
+    }
+  }
+  return r;
+}
+
+int sparkline(const PairHistory &h, float *out, int n) {
+  int cnt = h.chartCount();
+  if (n <= 0 || cnt <= 0) return 0;
+  if (cnt <= n) {
+    for (int i = 0; i < cnt; i++) out[i] = h.chartAt(i);
+    return cnt;
+  }
+  for (int i = 0; i < n; i++) {
+    long idx = (long)(i + 1) * cnt / n - 1;
+    out[i] = h.chartAt((int)idx);
+  }
+  return n;
+}
+
 }  // namespace price

@@ -15,6 +15,8 @@
 #include "certs.h"
 #include "config_schema.h"
 #include "currency.h"
+#include "notify.h"
+#include "payment.h"
 #include "price_engine.h"
 #include "serial_cmd.h"
 #include "state.h"
@@ -55,6 +57,16 @@ const JsonDocument &replyFilter() {
       d["result"]["info"]["build_version"] = true;
       d["result"]["info"]["validated_ledger"]["seq"] = true;
       d["result"]["account_data"]["Balance"] = true;
+      // Transaction stream (payments to the watched address).
+      d["validated"] = true;
+      d["engine_result"] = true;
+      d["hash"] = true;
+      for (const char *t : {"transaction", "tx_json"}) {
+        for (const char *k : {"TransactionType", "Account", "Destination", "Amount", "DeliverMax", "Flags", "hash"})
+          d[t][k] = true;
+      }
+      d["meta"]["TransactionResult"] = true;
+      d["meta"]["delivered_amount"] = true;
     }
   };
   static Holder h;
@@ -160,11 +172,12 @@ String simpleRequest(uint32_t id, const char *command) {
   return s;
 }
 
-String subscribeRequest(uint32_t id) {
+String subscribeRequest(uint32_t id, const std::string &payAddr) {
   JsonDocument d;
   d["id"] = id;
   d["command"] = "subscribe";
   d["streams"][0] = "ledger";
+  if (!payAddr.empty()) d["accounts"][0] = payAddr.c_str();
   String s;
   serializeJson(d, s);
   return s;
@@ -238,6 +251,10 @@ bool g_forceRound = false;
 bool g_ledgerPending = false;
 bool g_forcePortfolio = false;
 bool g_pricePrinted = false;
+bool g_loadedOnce = false;
+std::string g_pairsId;  // currency/issuer list the pair slots were built for
+std::string g_subAddr;
+std::string g_walletsId;  // payment address subscribed on the live connection
 
 Pending g_pend[kPendingSlots];
 uint32_t g_nextId = 1;
@@ -261,7 +278,23 @@ bool wantsPortfolio() {
   return false;
 }
 
-void loadConfig(bool resetSlots) {
+std::string pairsId(const Config &c) {
+  std::string s;
+  for (const PairCfg &p : c.pairs) s += p.currency + "/" + p.issuer + ";";
+  return s;
+}
+
+String accountsRequest(uint32_t id, const char *command, const std::string &addr) {
+  JsonDocument d;
+  d["id"] = id;
+  d["command"] = command;
+  d["accounts"][0] = addr.c_str();
+  String s;
+  serializeJson(d, s);
+  return s;
+}
+
+void loadConfig() {
   Config c;
   {
     StateGuard g;
@@ -270,6 +303,26 @@ void loadConfig(bool resetSlots) {
   g_c = c;
   if (g_c.nodes.empty()) g_nodeIdx = 0;
   else if (g_nodeIdx >= (int)g_c.nodes.size()) g_nodeIdx = 0;
+  // Price slots (and their 24h history) restart only when the markets change.
+  std::string id = pairsId(g_c);
+  bool resetSlots = g_loadedOnce && id != g_pairsId;
+  g_pairsId = id;
+  bool first = !g_loadedOnce;
+  g_loadedOnce = true;
+  std::string wid;
+  for (const std::string &w : g_c.wallets) wid += w + ";";
+  bool walletsChanged = wid != g_walletsId;
+  g_walletsId = wid;
+  if (!first) g_forceRound = true;
+  if (!first && walletsChanged) {
+    g_pfActive = false;
+    g_forcePortfolio = true;
+    {
+      StateGuard g;
+      g_state.portfolioXrp = 0;
+      g_state.portfolioLoaded = false;
+    }
+  }
   if (resetSlots) {
     int count = (int)g_c.pairs.size();
     if (count > CFG_MAX_PAIRS) count = CFG_MAX_PAIRS;
@@ -280,15 +333,22 @@ void loadConfig(bool resetSlots) {
         g_state.pairs[i] = PairState();
         if (i < count) g_state.pairs[i].hist.reset(g_c.alertWindowMin);
       }
-      g_state.portfolioXrp = 0;
-      g_state.portfolioLoaded = false;
     }
     for (int i = 0; i < CFG_MAX_PAIRS; i++) g_rounds[i] = PairRound();
     for (int i = 0; i < kPendingSlots; i++) g_pend[i].used = false;
-    g_pfActive = false;
-    g_forceRound = true;
-    g_forcePortfolio = true;
   }
+}
+
+// Moves the live subscription to the configured payment address.
+void syncPaymentSub() {
+  if (!g_connected || g_subAddr == g_c.payAddress) return;
+  std::string old = g_subAddr;
+  std::string now = g_c.payAddress;
+  if (!old.empty())
+    sendTracked(Kind::Subscribe, 0, 0, [&](uint32_t id) { return accountsRequest(id, "unsubscribe", old); });
+  if (!now.empty())
+    sendTracked(Kind::Subscribe, 0, 0, [&](uint32_t id) { return accountsRequest(id, "subscribe", now); });
+  g_subAddr = now;
 }
 
 int allocPending() {
@@ -337,6 +397,7 @@ void teardown() {
   }
   g_connected = false;
   g_gone = false;
+  g_subAddr.clear();
   for (int i = 0; i < kPendingSlots; i++) g_pend[i].used = false;
   for (int i = 0; i < CFG_MAX_PAIRS; i++) g_rounds[i].active = false;
   g_pfActive = false;
@@ -353,6 +414,7 @@ void finishPair(int i) {
   if (!havePrice && (r.bad || r.answered == 0)) return;  // nothing trustworthy to publish
 
   bool printNow = false;
+  int levelDir = 0;
   {
     StateGuard g;
     PairState &p = g_state.pairs[i];
@@ -372,12 +434,14 @@ void finishPair(int i) {
         p.alertAtS = ns ? ns : 1;
         p.alertPending = (i != g_state.shownPair);
       }
+      levelDir = p.level.check(m.mid, g_c.pairs[i].above, g_c.pairs[i].below);
       if (!g_pricePrinted) {
         g_pricePrinted = true;
         printNow = true;
       }
     }
   }
+  if (levelDir != 0) notifyLevel(i, levelDir, m.mid);
   if (printNow) {
     String line = "XRPT PRICE ";
     line += g_c.pairs[i].label.c_str();
@@ -544,6 +608,11 @@ void onText(uint8_t *payload, size_t length) {
     }
     return;
   }
+  if (strcmp(type, "transaction") == 0) {
+    payment::Pay p;
+    if (payment::parse(d.as<JsonVariantConst>(), g_c.payAddress, p)) notifyPayment(p);
+    return;
+  }
   if (d["id"].isNull()) return;
   handleReply(d, d["id"].as<uint32_t>());
 }
@@ -561,7 +630,8 @@ void onEvent(WStype_t type, uint8_t *payload, size_t length) {
       g_failures = 0;
       g_backoffS = 2;
       setNodeState(true);
-      sendTracked(Kind::Subscribe, 0, 0, [](uint32_t id) { return subscribeRequest(id); });
+      g_subAddr = g_c.payAddress;
+      sendTracked(Kind::Subscribe, 0, 0, [](uint32_t id) { return subscribeRequest(id, g_c.payAddress); });
       sendTracked(Kind::ServerInfo, 0, 0, [](uint32_t id) { return simpleRequest(id, "server_info"); });
       xlog("node connected %s", g_c.nodes[g_nodeIdx].url.c_str());
       break;
@@ -673,11 +743,12 @@ void tick() {
 }
 
 void clientTask(void *) {
-  loadConfig(false);
+  loadConfig();
   for (;;) {
     if (g_reconfigure) {
       g_reconfigure = false;
-      loadConfig(true);
+      loadConfig();
+      syncPaymentSub();
     }
     bool run;
     {

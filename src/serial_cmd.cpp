@@ -10,6 +10,7 @@
 #include "config_store.h"
 #include "display_ui.h"
 #include "improv.h"
+#include "notify.h"
 #include "state.h"
 
 #ifndef FW_VERSION
@@ -89,6 +90,12 @@ static void handleLine(const char *line) {
     serialLine(String("XRPT OK ") + stateJson());
   } else if (strcmp(cmd, "FRAME") == 0) {
     replyFrame();
+  } else if (strcmp(cmd, "TEST PAYMENT") == 0 || strcmp(cmd, "TEST PRICE") == 0) {
+    notifyTest(strcmp(cmd, "TEST PAYMENT") == 0 ? "payment" : "price");
+    serialLine("XRPT OK TEST");
+  } else if (strcmp(cmd, "DISMISS") == 0) {
+    displayAlertDismiss();
+    serialLine("XRPT OK DISMISS");
   } else if (strcmp(cmd, "RESET") == 0) {
     configErase();
     serialLine("XRPT OK FACTORY");
