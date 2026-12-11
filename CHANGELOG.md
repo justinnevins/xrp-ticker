@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+- Payment received alert. Set an address on the new Alerts tab. When it receives XRP, or a token from one of your pairs, the ticker flashes the amount in bold on the whole screen, with its value in your first pair's currency. XRP payments under a minimum you set (0.1 XRP by default) are ignored, which filters spam dust.
+- Price level alerts. Set an "above" and a "below" price per pair. The ticker shows a bold flashing alert once when the price crosses a level, and again only after the price has moved back past it.
+- Alerts stay on screen until you press PRG, or close by themselves after a time you choose. The LED can blink with them. "Close alert" on the settings page works too.
+- Test buttons on the Alerts tab show a sample of each alert.
+- 24 hour sparkline beside the change on the ticker view. Turn it off on the Display tab.
+
+### Changed
+- Editing a pair label, symbol or alert level no longer clears the 24 hour chart.
+- The % move alert settings moved to the Alerts tab as "Big moves".
+
 ## 2.0.1
 
 ### Changed

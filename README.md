@@ -38,8 +38,9 @@ The settings app has six tabs:
 |---|---|
 | Pairs | Up to 4 pairs, price source, rotation, refresh rate |
 | Node | Up to 3 XRPL nodes, in failover order. Public or your own |
+| Alerts | Payment received address, price levels per pair, big move alerts, how alerts close |
 | Wallets | Up to 10 r-addresses to add up in the portfolio view |
-| Display | Brightness, flip, pixel shift, view order, alerts, night mode, time zone |
+| Display | Brightness, flip, pixel shift, sparkline, view order, night mode, time zone |
 | Wi-Fi | Network, device name, optional admin password |
 | System | Backup, restore, firmware update, reboot, factory reset |
 
@@ -51,6 +52,7 @@ The PRG button is on the board.
 
 | Press | What happens |
 |---|---|
+| Any press while an alert shows | Closes the alert |
 | Tap | Next view |
 | Hold 0.6 to 8 seconds | Next pair |
 | Hold 8 seconds | Setup mode (hold 8 seconds again to leave) |
@@ -58,7 +60,9 @@ The PRG button is on the board.
 
 Do not hold PRG while you plug the board in. That starts the ROM bootloader instead of the ticker.
 
-On the ticker view, the top line shows the pair and status. The big number is the mid price. Below it is the change, such as `^ 1.25%` for up or `v 0.42%` for down. The bottom line shows bid and ask.
+On the ticker view, the top line shows the pair and status. The big number is the mid price. Below it is a 24 hour sparkline and the change, such as `^ 1.25%` for up or `v 0.42%` for down. The bottom line shows bid and ask.
+
+When a watched address receives a payment, or a price crosses a level you set, a bold alert flashes on the whole screen until you press PRG (or until the time you chose on the Alerts tab).
 
 ## Setup mode
 

@@ -11,7 +11,7 @@ Restoring a backup uses the same merge as the API.
 
 ## Schema
 
-This is the default config. Defaults apply only when flash holds no config (first boot or after a reset).
+This is the default config. Defaults apply when flash holds no config (first boot or after a reset). A config saved by older firmware is merged over these defaults when the ticker starts, so new keys get their default values and nothing else changes.
 
 ```json
 {
@@ -24,16 +24,18 @@ This is the default config. Defaults apply only when flash holds no config (firs
   ],
   "pairs": [
     { "label": "XRP/USD", "currency": "USD",
-      "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4 }
+      "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4,
+      "above": 0, "below": 0 }
   ],
   "price_source": "auto",
   "rotate_s": 0,
   "min_refresh_s": 4,
   "views": ["ticker", "chart", "portfolio", "network"],
   "wallets": [],
-  "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3 },
+  "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
+  "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
   "display": {
-    "brightness": 255, "flip": true, "shift": true, "tz": "UTC0",
+    "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
   }
 }
@@ -60,6 +62,7 @@ Each error message below is exactly what the device returns.
 | `pairs[].issuer` | Classic XRPL address (starts with `r`), checksum valid | Issuer is not a valid XRPL address |
 | `pairs[].symbol` | 0 to 4 characters, shown before prices | Symbol must be 4 characters or fewer |
 | `pairs[].decimals` | Whole number, 0 to 8 | Decimals must be 0-8 |
+| `pairs[].above`, `.below` | 0 (off) or a positive price in the pair's quote currency. Alerts once when the price crosses the level. When both are set, below must be lower | Level must be 0 (off) or a positive price; Below must be lower than above |
 | `price_source` | `auto`, `book` or `amm` | Price source must be auto, book or amm |
 | `rotate_s` | 0 (off) or 5 to 3600. Seconds between pairs | Rotation must be off or 5-3600 seconds |
 | `min_refresh_s` | 2 to 60 | Refresh must be 2-60 seconds |
@@ -68,15 +71,24 @@ Each error message below is exactly what the device returns.
 | `alerts.pct` | 0 (off) or 0.1 to 50 | Alert must be off or 0.1-50% |
 | `alerts.window_min` | 1 to 60 | Window must be 1-60 minutes |
 | `alerts.flash_s` | 1 to 30 | Flash must be 1-30 seconds |
+| `alerts.timeout_s` | 0 to 3600. Closes a price level alert after this many seconds. 0 = stays until PRG | Close after must be 0 (wait for PRG) to 3600 seconds |
+| `alerts.led` | true or false. Blinks the LED with a price level alert | Must be on or off |
+| `payments.address` | Empty (off) or a classic address. Payments delivered to it show a "PAYMENT RECEIVED" alert | Address is not a valid XRPL address |
+| `payments.min_xrp` | 0 or more. XRP payments below this are ignored (spam dust) | Minimum must be 0 or more XRP |
+| `payments.timeout_s` | 0 to 3600. 0 = stays until PRG | Close after must be 0 (wait for PRG) to 3600 seconds |
+| `payments.led` | true or false | Must be on or off |
 | `display.brightness` | 1 to 255 | Brightness must be 1-255 |
 | `display.flip` | true or false | Must be on or off |
 | `display.shift` | true or false. Moves the picture 1 pixel every 5 minutes | Must be on or off |
 | `display.tz` | POSIX time zone string, 1 to 48 characters | Time zone is not valid |
+| `display.sparkline` | true or false. Small 24 hour chart beside the change on the ticker view | Must be on or off |
 | `display.night.on` | true or false | Must be on or off |
 | `display.night.start`, `.end` | `HH:MM`, 24 hour clock | Use HH:MM |
 | `display.night.brightness` | 1 to 255 | Brightness must be 1-255 |
 
 Price source: `book` uses the order book bid and ask. `amm` uses the AMM pool price. `auto` uses the book and falls back to the AMM pool when the book is empty.
+
+Payment and price level alerts take over the whole screen in bold and flash until PRG closes them, or until their `timeout_s` passes. Up to 4 alerts wait in a queue; PRG shows the next one. Tokens show as payments only when their currency and issuer match one of your pairs, because anyone can send look-alike tokens. The amount is the delivered amount, so partial payments show what actually arrived.
 
 Night mode needs the clock. The ticker sets it from `pool.ntp.org` using `display.tz`, so night mode stays off until the time is known.
 
@@ -180,6 +192,9 @@ Results:
 | `setup-mode` | Starts the setup hotspot |
 | `exit-setup` | Leaves setup mode |
 | `factory-reset` | Erases the config and restarts in 1.5 seconds |
+| `dismiss` | Closes the alert on screen (same as PRG while an alert shows) |
+| `test-payment` | Shows a sample payment alert with the saved settings |
+| `test-price` | Shows a sample price level alert for the first pair |
 
 An unknown name returns 400 `Unknown action`.
 
@@ -197,11 +212,11 @@ An unknown name returns 400 `Unknown action`.
             "mid": 2.4532, "source": "book", "pct": 1.25, "updated_s": 2 },
   "portfolio": { "xrp": 1234.5, "value": 3028.6, "loaded": true },
   "display": { "view": "ticker", "inverted": false, "brightness": 255 },
-  "alert": false, "uptime_s": 9123, "heap": 182340, "reset_reason": "POWERON"
+  "alert": false, "overlay": null, "uptime_s": 9123, "heap": 182340, "reset_reason": "POWERON"
 }
 ```
 
-`mode` is `run`, `connecting` or `setup`. The `setup` object (`ssid` and `pin`) appears only in setup mode. `node.tls` is `none` for `ws://`, `unverified` when the certificate check is off, and `verified` otherwise. Numbers the ticker does not have yet are `null`.
+`mode` is `run`, `connecting` or `setup`. The `setup` object (`ssid` and `pin`) appears only in setup mode. `node.tls` is `none` for `ws://`, `unverified` when the certificate check is off, and `verified` otherwise. Numbers the ticker does not have yet are `null`. While a payment or price level alert is on screen, `overlay` is `{"title":"PAYMENT RECEIVED","big":"25 XRP","sub":"= $61.25","queued":0}`.
 
 ### Firmware update
 
@@ -231,6 +246,8 @@ Each command is one line ending in a newline. Each reply is one line. Lines may 
 | `XRPT STATE` | `XRPT OK <state JSON>` |
 | `XRPT FRAME` | `XRPT OK <2048 hex characters>`. The same 1024 bytes as `/api/frame` |
 | `XRPT RESET` | `XRPT OK FACTORY`, then the config is erased and the board restarts |
+| `XRPT TEST PAYMENT`, `XRPT TEST PRICE` | `XRPT OK TEST`, and a sample alert shows |
+| `XRPT DISMISS` | `XRPT OK DISMISS`, and the alert on screen closes |
 
 Other replies:
 
