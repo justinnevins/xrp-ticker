@@ -15,3 +15,11 @@ include/config.h
 # OS
 .DS_Store
 Thumbs.db
+
+# v2 generated
+include/web_index_gz.h
+tools/lab/out/
+dist/
+
+# v2 spec, decisions and prompts stay local (not published)
+docs/v2/

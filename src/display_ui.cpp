@@ -1,0 +1,626 @@
+// OLED views, QR setup screen, toast, burn-in shift, brightness, night mode, rotation, alerts.
+#include "display_ui.h"
+
+#include <SSD1306Wire.h>
+#include <WiFi.h>
+#include <math.h>
+#include <time.h>
+
+#include <string>
+
+#include "board.h"
+#include "config_schema.h"
+#include "currency.h"
+#include "net.h"
+#include "price_engine.h"
+#include "state.h"
+
+extern "C" {
+#include "qrcode.h"
+}
+
+#ifndef FW_VERSION
+#define FW_VERSION "0.0.0"
+#endif
+
+static SSD1306Wire display(OLED_I2C_ADDR, PIN_OLED_SDA, PIN_OLED_SCL, GEOMETRY_128_64, I2C_ONE);
+
+static const uint32_t kRenderMs = 200;
+static const uint32_t kShiftMs = 5UL * 60UL * 1000UL;
+static const int kChartPoints = 128;
+
+// Small mutex for the toast, hold overlay and frame snapshot (never held across I2C).
+static SemaphoreHandle_t gMu = nullptr;
+static String gToast;
+static uint32_t gToastUntil = 0;
+static float gHold = -1;
+static uint8_t gSnap[1024];
+static bool gSplashShown = false;
+
+// Touched only from the render path (displayLoop caller).
+static uint32_t gLastRender = 0;
+static int gContrast = -1;
+static bool gInverted = false;
+static int gLastShown = -1;
+static uint8_t gShiftStep = 0;
+static uint32_t gShiftAt = 0;
+// Guarded by the state lock.
+static uint32_t gLastRotateS = 0;
+
+static void muLock() {
+  if (gMu) xSemaphoreTake(gMu, portMAX_DELAY);
+}
+static void muUnlock() {
+  if (gMu) xSemaphoreGive(gMu);
+}
+
+static void snapshotFrame() {
+  muLock();
+  memcpy(gSnap, display.buffer, sizeof(gSnap));
+  muUnlock();
+}
+
+static void flush() {
+  display.display();
+  snapshotFrame();
+}
+
+static void text(int x, int y, const uint8_t *font, OLEDDISPLAY_TEXT_ALIGNMENT al, const String &s) {
+  display.setFont(font);
+  display.setTextAlignment(al);
+  display.drawString(x, y, s);
+}
+
+// Picks the largest of 24/16/10 px fonts that fits maxW.
+static const uint8_t *fitFont(const String &s, int maxW) {
+  display.setFont(ArialMT_Plain_24);
+  if (display.getStringWidth(s) <= maxW) return ArialMT_Plain_24;
+  display.setFont(ArialMT_Plain_16);
+  if (display.getStringWidth(s) <= maxW) return ArialMT_Plain_16;
+  return ArialMT_Plain_10;
+}
+
+static String fmtNum(double v, int decimals) {
+  if (!price::has(v)) return String("--");
+  char b[40];
+  snprintf(b, sizeof(b), "%.*f", decimals, v);
+  return String(b);
+}
+
+static String hostOf(const String &url) {
+  NodeUrl nu;
+  if (parseNodeUrl(std::string(url.c_str()), nu)) return String(nu.host.c_str());
+  return url;
+}
+
+// Everything a frame needs, copied under the state lock.
+struct Frame {
+  Mode mode = Mode::Connecting;
+  String view;
+  String apSsid, apPin, ip, nodeUrl, mdnsName;
+  int rssi = 0;
+  NodeTls tls = NodeTls::None;
+  bool nodeConnected = false;
+  uint32_t ledger = 0, pingMs = 0;
+  bool portfolioLoaded = false;
+  double portfolioXrp = 0;
+  bool haveWallets = false;
+  int shown = 0;
+  int pairCount = 0;
+  String label, symbol, currencyName;
+  int decimals = 4;
+  double bid = NAN, ask = NAN, amm = NAN, mid = NAN, pct = NAN;
+  price::Source source = price::Source::None;
+  bool noOffers = false;
+  float chart[kChartPoints];
+  int chartN = 0;
+};
+
+static bool viewInList(const String &v) {
+  for (const auto &n : g_cfg.views)
+    if (v == n.c_str()) return true;
+  return false;
+}
+
+static bool isRotating(const String &v) { return v == "ticker" || v == "chart"; }
+
+// Must hold the state lock. Returns the effective shown index.
+static int clampShown() {
+  int n = g_state.pairCount;
+  int cnt = (int)g_cfg.pairs.size();
+  if (cnt < n) n = cnt;
+  if (n <= 0) return 0;
+  if (g_state.shownPair < 0 || g_state.shownPair >= n) g_state.shownPair = 0;
+  return g_state.shownPair;
+}
+
+static void pairLabelLocked(int idx, String &out) {
+  if (idx >= 0 && idx < (int)g_cfg.pairs.size())
+    out = g_cfg.pairs[idx].label.c_str();
+  else
+    out = "";
+}
+
+static void collect(Frame &f) {
+  StateGuard g;
+  f.mode = g_state.mode;
+  f.view = g_state.view;
+  f.apSsid = g_state.apSsid;
+  f.apPin = g_state.apPin;
+  f.ip = g_state.ip;
+  f.nodeUrl = g_state.nodeUrl;
+  f.rssi = g_state.rssi;
+  f.tls = g_state.tls;
+  f.nodeConnected = g_state.nodeConnected;
+  f.ledger = g_state.ledger;
+  f.pingMs = g_state.pingMs;
+  f.portfolioLoaded = g_state.portfolioLoaded;
+  f.portfolioXrp = g_state.portfolioXrp;
+  f.haveWallets = !g_cfg.wallets.empty();
+  f.mdnsName = g_cfg.name.c_str();
+  f.pairCount = g_state.pairCount;
+  int idx = clampShown();
+  f.shown = idx;
+  if (idx < (int)g_cfg.pairs.size()) {
+    const PairCfg &pc = g_cfg.pairs[idx];
+    f.label = pc.label.c_str();
+    f.symbol = pc.symbol.c_str();
+    f.currencyName = currency::displayName(pc.currency).c_str();
+    f.decimals = pc.decimals;
+  }
+  if (idx < g_state.pairCount) {
+    const PairState &p = g_state.pairs[idx];
+    f.bid = p.bid;
+    f.ask = p.ask;
+    f.amm = p.amm;
+    f.mid = p.mid;
+    f.pct = p.pct;
+    f.source = p.source;
+    f.noOffers = p.noOffers;
+    if (f.view == "chart") {
+      int cnt = p.hist.chartCount();
+      int n = cnt < kChartPoints ? cnt : kChartPoints;
+      int first = cnt - n;
+      for (int i = 0; i < n; i++) f.chart[i] = p.hist.chartAt(first + i);
+      f.chartN = n;
+    }
+  }
+}
+
+static String priceStr(const Frame &f, double v) { return f.symbol + fmtNum(v, f.decimals); }
+
+static void drawHeader(const Frame &f, const String &left, bool wifiUp) {
+  text(0, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, left);
+  const char *st;
+  if (f.mode == Mode::Connecting || !wifiUp)
+    st = "NO WIFI";
+  else if (f.nodeConnected && price::has(f.mid))
+    st = "LIVE";
+  else
+    st = "...";
+  text(127, 0, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, st);
+}
+
+static void drawCentered(int y, const String &s) { text(64, y, ArialMT_Plain_10, TEXT_ALIGN_CENTER, s); }
+
+static void drawTicker(const Frame &f, bool wifiUp) {
+  drawHeader(f, f.label, wifiUp);
+  if (!price::has(f.mid)) {
+    String msg;
+    if (f.mode == Mode::Connecting || !wifiUp || !f.nodeConnected)
+      msg = "Connecting...";
+    else if (f.noOffers)
+      msg = "No offers for pair";
+    else
+      msg = "Waiting for price";
+    text(64, 24, ArialMT_Plain_16, TEXT_ALIGN_CENTER, msg);
+    return;
+  }
+  String p = priceStr(f, f.mid);
+  text(64, 16, fitFont(p, 128), TEXT_ALIGN_CENTER, p);
+
+  String ch;
+  if (!price::has(f.pct) || fabs(f.pct) < 0.005) {
+    ch = "-- 0.00%";
+  } else {
+    char b[24];
+    snprintf(b, sizeof(b), "%c %.2f%%", f.pct > 0 ? '^' : 'v', fabs(f.pct));
+    ch = b;
+  }
+  drawCentered(41, ch);
+
+  if (f.source == price::Source::Amm) {
+    if (price::has(f.amm)) drawCentered(53, "AMM " + fmtNum(f.amm, f.decimals));
+  } else {
+    if (price::has(f.bid)) text(0, 53, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "B " + fmtNum(f.bid, f.decimals));
+    if (price::has(f.ask)) text(127, 53, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "A " + fmtNum(f.ask, f.decimals));
+  }
+}
+
+static void drawChart(const Frame &f, bool wifiUp) {
+  drawHeader(f, f.label + " 24h", wifiUp);
+  if (f.chartN < 2) {
+    drawCentered(26, "Collecting data (1/min)");
+    return;
+  }
+  float lo = f.chart[0], hi = f.chart[0];
+  for (int i = 1; i < f.chartN; i++) {
+    if (f.chart[i] < lo) lo = f.chart[i];
+    if (f.chart[i] > hi) hi = f.chart[i];
+  }
+  const int top = 13, bottom = 52;
+  auto yOf = [&](float v) -> int {
+    if (hi <= lo) return (top + bottom) / 2;
+    float t = (v - lo) / (hi - lo);
+    return bottom - (int)lroundf(t * (bottom - top));
+  };
+  auto xOf = [&](int i) -> int { return (int)lroundf((float)i * 127.0f / (float)(f.chartN - 1)); };
+  int px = xOf(0), py = yOf(f.chart[0]);
+  for (int i = 1; i < f.chartN; i++) {
+    int x = xOf(i), y = yOf(f.chart[i]);
+    display.drawLine(px, py, x, y);
+    px = x;
+    py = y;
+  }
+  text(0, 53, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "L " + fmtNum(lo, f.decimals));
+  text(127, 53, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "H " + fmtNum(hi, f.decimals));
+}
+
+static void drawPortfolio(const Frame &f, bool wifiUp) {
+  drawHeader(f, "Portfolio", wifiUp);
+  if (!f.haveWallets) {
+    drawCentered(20, "Add wallets at");
+    drawCentered(34, f.mdnsName + ".local");
+    return;
+  }
+  if (!f.portfolioLoaded) {
+    text(64, 24, ArialMT_Plain_16, TEXT_ALIGN_CENTER, "Loading...");
+    return;
+  }
+  drawCentered(14, fmtNum(f.portfolioXrp, 2) + " XRP");
+  String v = price::has(f.mid) ? f.symbol + fmtNum(f.portfolioXrp * f.mid, f.decimals > 2 ? 2 : f.decimals) : String("--");
+  text(64, 26, fitFont(v, 128), TEXT_ALIGN_CENTER, v);
+  if (price::has(f.mid)) drawCentered(53, "@ " + priceStr(f, f.mid));
+}
+
+static String fitRow(String host, const String &suffix, bool trimHost) {
+  if (host.length() > 21) host = host.substring(0, 21);
+  display.setFont(ArialMT_Plain_10);
+  if (trimHost) {
+    while (host.length() > 1 && display.getStringWidth(host + suffix) > 128) host.remove(host.length() - 1);
+    return host + suffix;
+  }
+  if (display.getStringWidth(host + suffix) <= 128) return host + suffix;
+  return host;
+}
+
+static void drawNetwork(const Frame &f, bool wifiUp) {
+  String host = hostOf(f.nodeUrl);
+  if (host.length() == 0) host = "-";
+  String row1;
+  if (!f.nodeConnected) {
+    row1 = fitRow(host, " offline", true);
+  } else if (f.tls == NodeTls::None) {
+    row1 = fitRow(host, " LAN", false);
+  } else if (f.tls == NodeTls::Unverified) {
+    row1 = fitRow(host, " UNVERIFIED", false);
+  } else {
+    row1 = fitRow(host, "", false);
+  }
+  text(0, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, row1);
+  text(0, 13, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.ledger ? "Ledger " + String(f.ledger) : String("Ledger -"));
+  text(0, 26, ArialMT_Plain_10, TEXT_ALIGN_LEFT,
+       (f.nodeConnected && f.pingMs) ? "Ping " + String(f.pingMs) + " ms" : String("Ping -"));
+  text(0, 39, ArialMT_Plain_10, TEXT_ALIGN_LEFT, wifiUp ? "Wi-Fi " + String(f.rssi) + " dBm" : String("Wi-Fi -"));
+  text(0, 52, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "IP " + (f.ip.length() ? f.ip : String("-")));
+}
+
+// QR cache: rebuilt only when the payload changes.
+static uint8_t gQrBuf[256];
+static QRCode gQr;
+static String gQrText;
+static bool gQrOk = false;
+
+static void buildQr(const String &payload) {
+  if (payload == gQrText) return;
+  gQrText = payload;
+  gQrOk = false;
+  for (uint8_t v = 1; v <= 6; v++) {
+    if (qrcode_getBufferSize(v) > sizeof(gQrBuf)) break;
+    if (qrcode_initText(&gQr, gQrBuf, v, ECC_LOW, payload.c_str()) >= 0) {
+      gQrOk = true;
+      break;
+    }
+  }
+}
+
+static void drawSetup(const Frame &f) {
+  buildQr("WIFI:T:WPA;S:" + f.apSsid + ";P:" + f.apPin + ";;");
+  if (gQrOk) {
+    // Lit 64x64 square with the code centered in it: phone cameras need as
+    // much light quiet zone as the panel allows around the dark modules.
+    int scale = (gQr.size * 2 + 2 <= 64) ? 2 : 1;
+    int off = (64 - gQr.size * scale) / 2;
+    display.setColor(WHITE);
+    display.fillRect(0, 0, 64, 64);
+    display.setColor(BLACK);
+    for (int y = 0; y < gQr.size; y++)
+      for (int x = 0; x < gQr.size; x++)
+        if (qrcode_getModule(&gQr, x, y)) display.fillRect(off + x * scale, off + y * scale, scale, scale);
+    display.setColor(WHITE);
+  }
+  text(66, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "SETUP");
+  text(66, 14, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.apSsid);
+  text(66, 32, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "PIN");
+  text(66, 46, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.apPin);
+}
+
+static void drawBox(int x, int y, int w, int h) {
+  display.setColor(BLACK);
+  display.fillRect(x, y, w, h);
+  display.setColor(WHITE);
+  display.drawRect(x, y, w, h);
+}
+
+static void drawOverlays() {
+  String toast;
+  uint32_t until;
+  float hold;
+  muLock();
+  toast = gToast;
+  until = gToastUntil;
+  hold = gHold;
+  muUnlock();
+  if (hold >= 0) {
+    if (hold > 1) hold = 1;
+    drawBox(2, 16, 124, 32);
+    text(64, 19, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "Keep holding for setup");
+    display.drawRect(10, 36, 108, 8);
+    int w = (int)lroundf(hold * 104.0f);
+    if (w > 0) display.fillRect(12, 38, w, 4);
+  } else if (toast.length() && (int32_t)(millis() - until) < 0) {
+    drawBox(9, 21, 110, 22);
+    display.setFont(ArialMT_Plain_10);
+    String t = toast;
+    while (t.length() > 1 && display.getStringWidth(t) > 104) t.remove(t.length() - 1);
+    text(64, 26, ArialMT_Plain_10, TEXT_ALIGN_CENTER, t);
+  }
+}
+
+// Offsets the whole buffer by (dx, dy), each 0 or 1, filling with black.
+static void shiftBuffer(int dx, int dy) {
+  uint8_t *b = display.buffer;
+  if (!b) return;
+  if (dx) {
+    for (int page = 0; page < 8; page++) {
+      uint8_t *row = b + page * 128;
+      memmove(row + 1, row, 127);
+      row[0] = 0;
+    }
+  }
+  if (dy) {
+    for (int x = 0; x < 128; x++) {
+      for (int page = 7; page > 0; page--) {
+        b[page * 128 + x] = (uint8_t)((b[page * 128 + x] << 1) | (b[(page - 1) * 128 + x] >> 7));
+      }
+      b[x] = (uint8_t)(b[x] << 1);
+    }
+  }
+}
+
+static int parseHm(const std::string &s) {
+  if (s.size() < 5) return -1;
+  int h = atoi(s.substr(0, 2).c_str());
+  int m = atoi(s.substr(3, 2).c_str());
+  return h * 60 + m;
+}
+
+static int effectiveBrightness() {
+  int base, nightB, s, e;
+  bool nightOn;
+  {
+    StateGuard g;
+    base = g_cfg.brightness;
+    nightB = g_cfg.nightBrightness;
+    nightOn = g_cfg.nightOn;
+    s = parseHm(g_cfg.nightStart);
+    e = parseHm(g_cfg.nightEnd);
+  }
+  int out = base;
+  if (nightOn && s >= 0 && e >= 0 && s != e && netTimeValid()) {
+    time_t t = time(nullptr);
+    struct tm tmv;
+    localtime_r(&t, &tmv);
+    int cur = tmv.tm_hour * 60 + tmv.tm_min;
+    bool inNight = (s < e) ? (cur >= s && cur < e) : (cur >= s || cur < e);
+    if (inNight) out = nightB;
+  }
+  if (out < 1) out = 1;
+  if (out > 255) out = 255;
+  return out;
+}
+
+void displayBegin() {
+  if (!gMu) gMu = xSemaphoreCreateMutex();
+  pinMode(PIN_VEXT, OUTPUT);
+  digitalWrite(PIN_VEXT, LOW);
+  delay(100);
+  pinMode(PIN_OLED_RST, OUTPUT);
+  digitalWrite(PIN_OLED_RST, LOW);
+  delay(20);
+  digitalWrite(PIN_OLED_RST, HIGH);
+  delay(20);
+  display.init();
+  bool flip;
+  int br;
+  {
+    StateGuard g;
+    flip = g_cfg.flip;
+    br = g_cfg.brightness;
+  }
+  if (flip) display.flipScreenVertically();
+  if (br < 1) br = 1;
+  if (br > 255) br = 255;
+  display.setContrast((uint8_t)br);
+  gContrast = br;
+  display.clear();
+  flush();
+  gShiftAt = millis();
+}
+
+void displaySplash() {
+  display.clear();
+  display.setColor(WHITE);
+  text(64, 14, ArialMT_Plain_16, TEXT_ALIGN_CENTER, String("XRP Ticker ") + FW_VERSION);
+  text(64, 42, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "Hold PRG to reset");
+  flush();
+  gSplashShown = true;
+}
+
+void displayResetCountdown(int secondsLeft) {
+  display.clear();
+  display.setColor(WHITE);
+  if (secondsLeft > 0) text(64, 22, ArialMT_Plain_16, TEXT_ALIGN_CENTER, "Reset in " + String(secondsLeft) + "...");
+  flush();
+}
+
+void displayLoop() {
+  uint32_t now = millis();
+  if (gLastRender != 0 && now - gLastRender < kRenderMs) return;
+  gLastRender = now ? now : 1;
+  if (gSplashShown) gSplashShown = false;
+
+  // Brightness.
+  int br = effectiveBrightness();
+  {
+    StateGuard g;
+    g_state.brightness = (uint8_t)br;
+  }
+  if (br != gContrast) {
+    display.setContrast((uint8_t)br);
+    gContrast = br;
+  }
+
+  // View validity, rotation, alerts (state lock only, no I2C).
+  String pendingToast;
+  bool wantInvert = false;
+  {
+    StateGuard g;
+    if (!viewInList(g_state.view)) {
+      g_state.view = g_cfg.views.empty() ? String("ticker") : String(g_cfg.views[0].c_str());
+    }
+    int n = g_state.pairCount < (int)g_cfg.pairs.size() ? g_state.pairCount : (int)g_cfg.pairs.size();
+    uint32_t t = nowS();
+    if (g_cfg.rotateS > 0 && isRotating(g_state.view) && n > 1 && t - gLastRotateS >= (uint32_t)g_cfg.rotateS) {
+      g_state.shownPair = (g_state.shownPair + 1) % n;
+      gLastRotateS = t;
+    }
+    int idx = clampShown();
+    if (idx < g_state.pairCount) {
+      PairState &p = g_state.pairs[idx];
+      if (p.alertAtS != 0 && t - p.alertAtS < (uint32_t)g_cfg.alertFlashS) wantInvert = true;
+      if (idx != gLastShown) {
+        if (p.alertPending) {
+          if (p.alertAtS != 0 && t - p.alertAtS < (uint32_t)g_cfg.alertWindowMin * 60U) {
+            char b[24];
+            snprintf(b, sizeof(b), "%+.2f%%", price::has(p.pct) ? p.pct : 0.0);
+            pendingToast = String(g_cfg.pairs[idx].label.c_str()) + " " + b;
+          }
+          p.alertPending = false;
+        }
+      }
+    }
+    gLastShown = idx;
+    g_state.inverted = wantInvert;
+  }
+  if (pendingToast.length()) displayToast(pendingToast);
+  if (wantInvert != gInverted) {
+    if (wantInvert)
+      display.invertDisplay();
+    else
+      display.normalDisplay();
+    gInverted = wantInvert;
+  }
+
+  Frame f;
+  collect(f);
+  bool wifiUp = WiFi.isConnected();
+
+  display.clear();
+  display.setColor(WHITE);
+  if (f.mode == Mode::Setup) {
+    drawSetup(f);
+  } else if (f.view == "chart") {
+    drawChart(f, wifiUp);
+  } else if (f.view == "portfolio") {
+    drawPortfolio(f, wifiUp);
+  } else if (f.view == "network") {
+    drawNetwork(f, wifiUp);
+  } else {
+    drawTicker(f, wifiUp);
+  }
+  drawOverlays();
+
+  bool shiftOn;
+  {
+    StateGuard g;
+    shiftOn = g_cfg.shift;
+  }
+  if (shiftOn) {
+    if (millis() - gShiftAt >= kShiftMs) {
+      gShiftAt = millis();
+      gShiftStep = (gShiftStep + 1) & 3;
+    }
+    static const int8_t dxs[4] = {0, 1, 1, 0};
+    static const int8_t dys[4] = {0, 0, 1, 1};
+    shiftBuffer(dxs[gShiftStep], dys[gShiftStep]);
+  }
+  flush();
+}
+
+void displayNextView() {
+  StateGuard g;
+  const auto &v = g_cfg.views;
+  if (v.empty()) {
+    g_state.view = "ticker";
+    return;
+  }
+  size_t cur = v.size();
+  for (size_t i = 0; i < v.size(); i++)
+    if (g_state.view == v[i].c_str()) cur = i;
+  size_t next = (cur >= v.size()) ? 0 : (cur + 1) % v.size();
+  g_state.view = v[next].c_str();
+}
+
+void displayNextPair() {
+  String label;
+  {
+    StateGuard g;
+    int n = g_state.pairCount < (int)g_cfg.pairs.size() ? g_state.pairCount : (int)g_cfg.pairs.size();
+    if (n > 0) {
+      g_state.shownPair = (clampShown() + 1) % n;
+      gLastRotateS = nowS();
+      pairLabelLocked(g_state.shownPair, label);
+    }
+  }
+  displayToast("Pair: " + label, 1500);
+}
+
+void displayToast(const String &text, uint32_t ms) {
+  muLock();
+  gToast = text;
+  gToastUntil = millis() + ms;
+  muUnlock();
+}
+
+void displaySetupHold(float progress) {
+  muLock();
+  gHold = progress;
+  muUnlock();
+}
+
+void displayFrame(uint8_t out[1024]) {
+  muLock();
+  memcpy(out, gSnap, sizeof(gSnap));
+  muUnlock();
+}

@@ -1,0 +1,426 @@
+#include "config_schema.h"
+
+#include <cmath>
+#include <cstring>
+
+#include "currency.h"
+
+static const char *kDefaults = R"JSON({
+  "v": 1,
+  "wifi": { "ssid": "", "pass": "" },
+  "device": { "name": "xrp-ticker", "admin_pass": "" },
+  "nodes": [
+    { "url": "wss://xrplcluster.com:443/", "insecure": false },
+    { "url": "wss://s2.ripple.com:443/", "insecure": false }
+  ],
+  "pairs": [
+    { "label": "XRP/USD", "currency": "USD",
+      "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4 }
+  ],
+  "price_source": "auto",
+  "rotate_s": 0,
+  "min_refresh_s": 4,
+  "views": ["ticker", "chart", "portfolio", "network"],
+  "wallets": [],
+  "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3 },
+  "display": {
+    "brightness": 255, "flip": true, "shift": true, "tz": "UTC0",
+    "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
+  }
+})JSON";
+
+static const char *kViewNames[] = {"ticker", "chart", "portfolio", "network"};
+
+static const char *M_NODE = "Node must look like ws://host:port/ or wss://host:port/";
+static const char *M_WS_LOCAL = "Unencrypted ws:// is only allowed for nodes on your local network";
+
+void cfgDefaults(JsonDocument &d) {
+  d.clear();
+  deserializeJson(d, kDefaults);
+}
+
+// ---------- merge ----------
+
+static bool isSecretPath(const std::string &path) { return path == "wifi.pass" || path == "device.admin_pass"; }
+
+static void sanitizeArray(const char *key, JsonVariantConst src, JsonVariant dst) {
+  // Replaces dst with a copy of src, keeping only known keys inside items.
+  if (!src.is<JsonArrayConst>()) {
+    dst.set(src);
+    return;
+  }
+  JsonArray out = dst.to<JsonArray>();
+  for (JsonVariantConst item : src.as<JsonArrayConst>()) {
+    if (strcmp(key, "nodes") == 0 && item.is<JsonObjectConst>()) {
+      JsonObject o = out.add<JsonObject>();
+      if (!item["url"].isNull()) o["url"] = item["url"];
+      o["insecure"] = item["insecure"].isNull() ? JsonVariantConst() : item["insecure"];
+      if (item["insecure"].isNull()) o["insecure"] = false;
+    } else if (strcmp(key, "pairs") == 0 && item.is<JsonObjectConst>()) {
+      JsonObject o = out.add<JsonObject>();
+      for (const char *k : {"label", "currency", "issuer", "symbol", "decimals"})
+        if (!item[k].isNull()) o[k] = item[k];
+      if (o["symbol"].isNull()) o["symbol"] = "";
+      if (o["decimals"].isNull()) o["decimals"] = 4;
+    } else {
+      out.add(item);
+    }
+  }
+}
+
+static void mergeInto(JsonVariant dst, JsonVariantConst src, JsonVariantConst schema, JsonVariantConst stored,
+                      const std::string &prefix) {
+  for (JsonPairConst kv : schema.as<JsonObjectConst>()) {
+    const char *key = kv.key().c_str();
+    JsonVariantConst in = src[key];
+    if (in.isNull()) continue;
+    std::string path = prefix.empty() ? key : prefix + "." + key;
+    JsonVariantConst sch = kv.value();
+    if (sch.is<JsonObjectConst>()) {
+      if (in.is<JsonObjectConst>()) {
+        if (!dst[key].is<JsonObject>()) dst[key].to<JsonObject>();
+        mergeInto(dst[key], in, sch, stored[key], path);
+      } else {
+        dst[key] = in;  // wrong type; validation reports it
+      }
+    } else if (sch.is<JsonArrayConst>()) {
+      sanitizeArray(key, in, dst[key]);
+    } else if (isSecretPath(path) && in.is<const char *>() && strcmp(in.as<const char *>(), CFG_SECRET_MASK) == 0) {
+      JsonVariantConst st = stored[key];
+      const char *old = st.is<const char *>() ? st.as<const char *>() : "";
+      dst[key] = strcmp(old, CFG_SECRET_MASK) == 0 ? "" : old;
+    } else {
+      dst[key] = in;
+    }
+  }
+}
+
+bool cfgMerge(JsonVariantConst stored, JsonVariantConst incoming, JsonDocument &out, std::vector<CfgError> &errs) {
+  errs.clear();
+  if (!incoming.is<JsonObjectConst>()) {
+    errs.push_back({"", "Config must be a JSON object"});
+    return false;
+  }
+  JsonDocument schema;
+  cfgDefaults(schema);
+  JsonDocument work;
+  cfgDefaults(work);
+  if (stored.is<JsonObjectConst>()) mergeInto(work.as<JsonVariant>(), stored, schema.as<JsonVariantConst>(), JsonVariantConst(), "");
+  mergeInto(work.as<JsonVariant>(), incoming, schema.as<JsonVariantConst>(), stored, "");
+  if (!cfgValidate(work, errs)) return false;
+  out.set(work);
+  return true;
+}
+
+// ---------- validation ----------
+
+static size_t utf8Len(const char *s) {
+  size_t n = 0;
+  for (; *s; s++)
+    if (((unsigned char)*s & 0xC0) != 0x80) n++;
+  return n;
+}
+
+static bool isIntIn(JsonVariantConst v, long lo, long hi) {
+  if (!v.is<long>() && !v.is<double>()) return false;
+  double d = v.as<double>();
+  if (std::floor(d) != d) return false;
+  return d >= lo && d <= hi;
+}
+
+static bool isIPv4(const std::string &h, int oct[4]) {
+  int n = 0, val = -1;
+  for (size_t i = 0; i <= h.size(); i++) {
+    char c = i < h.size() ? h[i] : '.';
+    if (c >= '0' && c <= '9') {
+      val = (val < 0 ? 0 : val * 10) + (c - '0');
+      if (val > 255) return false;
+    } else if (c == '.') {
+      if (val < 0 || n >= 4) return false;
+      oct[n++] = val;
+      val = -1;
+    } else {
+      return false;
+    }
+  }
+  return n == 4;
+}
+
+static bool isHostName(const std::string &h) {
+  if (h.empty() || h.size() > 253 || h.front() == '.' || h.back() == '.' || h.front() == '-') return false;
+  for (char c : h)
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.'))
+      return false;
+  return h.find("..") == std::string::npos;
+}
+
+bool parseNodeUrl(const std::string &url, NodeUrl &out) {
+  std::string rest;
+  if (url.compare(0, 5, "ws://") == 0) {
+    out.tls = false;
+    rest = url.substr(5);
+  } else if (url.compare(0, 6, "wss://") == 0) {
+    out.tls = true;
+    rest = url.substr(6);
+  } else {
+    return false;
+  }
+  size_t slash = rest.find('/');
+  std::string hp = slash == std::string::npos ? rest : rest.substr(0, slash);
+  out.path = slash == std::string::npos ? "/" : rest.substr(slash);
+  for (char c : out.path)
+    if ((unsigned char)c <= 0x20 || (unsigned char)c > 0x7e) return false;
+  size_t colon = hp.find(':');
+  out.host = colon == std::string::npos ? hp : hp.substr(0, colon);
+  out.port = out.tls ? 443 : 80;
+  if (colon != std::string::npos) {
+    std::string ps = hp.substr(colon + 1);
+    if (ps.empty() || ps.size() > 5) return false;
+    long p = 0;
+    for (char c : ps) {
+      if (c < '0' || c > '9') return false;
+      p = p * 10 + (c - '0');
+    }
+    if (p < 1 || p > 65535) return false;
+    out.port = (uint16_t)p;
+  }
+  int oct[4];
+  bool allDigitsDots = !out.host.empty();
+  for (char c : out.host)
+    if (!((c >= '0' && c <= '9') || c == '.')) allDigitsDots = false;
+  if (allDigitsDots) return isIPv4(out.host, oct);
+  return isHostName(out.host);
+}
+
+bool isLocalHost(const std::string &host) {
+  int o[4];
+  if (isIPv4(host, o)) {
+    return o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168);
+  }
+  std::string h = host;
+  for (auto &c : h) c = (char)tolower((unsigned char)c);
+  if (h.size() > 6 && h.compare(h.size() - 6, 6, ".local") == 0) return true;
+  return !h.empty() && h.find('.') == std::string::npos;
+}
+
+static bool isHHMM(JsonVariantConst v) {
+  if (!v.is<const char *>()) return false;
+  const char *s = v.as<const char *>();
+  if (strlen(s) != 5 || s[2] != ':') return false;
+  for (int i : {0, 1, 3, 4})
+    if (s[i] < '0' || s[i] > '9') return false;
+  int hh = (s[0] - '0') * 10 + (s[1] - '0'), mm = (s[3] - '0') * 10 + (s[4] - '0');
+  return hh < 24 && mm < 60;
+}
+
+static bool isPosixTz(JsonVariantConst v) {
+  if (!v.is<const char *>()) return false;
+  const char *s = v.as<const char *>();
+  size_t n = strlen(s);
+  if (n < 1 || n > 48) return false;
+  if (!((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z') || s[0] == '<')) return false;
+  for (size_t i = 0; i < n; i++)
+    if ((unsigned char)s[i] < 0x21 || (unsigned char)s[i] > 0x7e) return false;
+  return true;
+}
+
+static bool isDeviceName(JsonVariantConst v) {
+  if (!v.is<const char *>()) return false;
+  const char *s = v.as<const char *>();
+  size_t n = strlen(s);
+  if (n < 1 || n > 24 || s[0] == '-' || s[n - 1] == '-') return false;
+  for (size_t i = 0; i < n; i++)
+    if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return false;
+  return true;
+}
+
+static bool strLenIn(JsonVariantConst v, size_t lo, size_t hi, bool chars = false) {
+  if (!v.is<const char *>()) return false;
+  size_t n = chars ? utf8Len(v.as<const char *>()) : strlen(v.as<const char *>());
+  return n >= lo && n <= hi;
+}
+
+bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
+  errs.clear();
+  auto err = [&](const std::string &p, const char *m) { errs.push_back({p, m}); };
+
+  if (!isIntIn(d["v"], CFG_VERSION, CFG_VERSION)) err("v", "Unsupported config version");
+
+  if (!strLenIn(d["wifi"]["ssid"], 0, 32)) err("wifi.ssid", "Wi-Fi name is too long");
+  {
+    JsonVariantConst p = d["wifi"]["pass"];
+    if (!p.is<const char *>() || !(strlen(p.as<const char *>()) == 0 || strLenIn(p, 8, 63)))
+      err("wifi.pass", "Wi-Fi password must be 8 to 63 characters");
+  }
+  if (!isDeviceName(d["device"]["name"])) err("device.name", "Use 1-24 lowercase letters, digits or dashes");
+  if (!strLenIn(d["device"]["admin_pass"], 0, 64)) err("device.admin_pass", "Password is too long");
+
+  JsonVariant nodes = d["nodes"];
+  if (!nodes.is<JsonArray>() || nodes.size() < 1 || nodes.size() > CFG_MAX_NODES) {
+    err("nodes", M_NODE);
+  } else {
+    for (size_t i = 0; i < nodes.size(); i++) {
+      std::string p = "nodes[" + std::to_string(i) + "]";
+      JsonVariant n = nodes[i];
+      NodeUrl u;
+      if (!n.is<JsonObject>() || !n["url"].is<const char *>() || !parseNodeUrl(n["url"].as<const char *>(), u)) {
+        err(p + ".url", M_NODE);
+        continue;
+      }
+      if (!n["insecure"].is<bool>()) {
+        err(p + ".insecure", M_NODE);
+        continue;
+      }
+      if (!u.tls && n["insecure"].as<bool>()) err(p + ".insecure", M_NODE);
+      if (!u.tls && !isLocalHost(u.host)) err(p + ".url", M_WS_LOCAL);
+    }
+  }
+
+  JsonVariant pairs = d["pairs"];
+  if (!pairs.is<JsonArray>() || pairs.size() < 1 || pairs.size() > CFG_MAX_PAIRS) {
+    err("pairs", "Add 1 to 4 pairs");
+  } else {
+    for (size_t i = 0; i < pairs.size(); i++) {
+      std::string p = "pairs[" + std::to_string(i) + "]";
+      JsonVariant pr = pairs[i];
+      if (!strLenIn(pr["label"], 1, 12, true)) err(p + ".label", "Label must be 1-12 characters");
+      std::string norm;
+      if (!pr["currency"].is<const char *>() || !currency::normalize(pr["currency"].as<const char *>(), norm))
+        err(p + ".currency", "Currency must be a 3-character code, a 4-20 character name, or 40 hex characters");
+      else
+        pr["currency"] = norm;
+      if (!pr["issuer"].is<const char *>() || !currency::isValidAddress(pr["issuer"].as<const char *>()))
+        err(p + ".issuer", "Issuer is not a valid XRPL address");
+      if (!strLenIn(pr["symbol"], 0, 4, true)) err(p + ".symbol", "Symbol must be 4 characters or fewer");
+      if (!isIntIn(pr["decimals"], 0, 8)) err(p + ".decimals", "Decimals must be 0-8");
+    }
+  }
+
+  {
+    JsonVariantConst ps = d["price_source"];
+    const char *s = ps.is<const char *>() ? ps.as<const char *>() : "";
+    if (strcmp(s, "auto") && strcmp(s, "book") && strcmp(s, "amm")) err("price_source", "Price source must be auto, book or amm");
+  }
+  if (!(isIntIn(d["rotate_s"], 0, 0) || isIntIn(d["rotate_s"], 5, 3600))) err("rotate_s", "Rotation must be off or 5-3600 seconds");
+  if (!isIntIn(d["min_refresh_s"], 2, 60)) err("min_refresh_s", "Refresh must be 2-60 seconds");
+
+  {
+    JsonVariant views = d["views"];
+    bool ok = views.is<JsonArray>() && views.size() >= 1 && views.size() <= 4;
+    if (ok) {
+      bool seen[4] = {false, false, false, false};
+      for (JsonVariant v : views.as<JsonArray>()) {
+        int idx = -1;
+        if (v.is<const char *>())
+          for (int k = 0; k < 4; k++)
+            if (strcmp(v.as<const char *>(), kViewNames[k]) == 0) idx = k;
+        if (idx < 0 || seen[idx]) ok = false;
+        else seen[idx] = true;
+      }
+    }
+    if (!ok) err("views", "Pick at least one view");
+  }
+
+  {
+    JsonVariant w = d["wallets"];
+    if (!w.is<JsonArray>() || w.size() > CFG_MAX_WALLETS) {
+      err("wallets", "Wallet is not a valid XRPL address");
+    } else {
+      for (size_t i = 0; i < w.size(); i++)
+        if (!w[i].is<const char *>() || !currency::isValidAddress(w[i].as<const char *>()))
+          err("wallets[" + std::to_string(i) + "]", "Wallet is not a valid XRPL address");
+    }
+  }
+
+  {
+    JsonVariantConst pct = d["alerts"]["pct"];
+    bool ok = (pct.is<double>() || pct.is<long>());
+    double v = pct.as<double>();
+    if (!ok || !(v == 0 || (v >= 0.1 - 1e-9 && v <= 50))) err("alerts.pct", "Alert must be off or 0.1-50%");
+  }
+  if (!isIntIn(d["alerts"]["window_min"], 1, 60)) err("alerts.window_min", "Window must be 1-60 minutes");
+  if (!isIntIn(d["alerts"]["flash_s"], 1, 30)) err("alerts.flash_s", "Flash must be 1-30 seconds");
+
+  if (!isIntIn(d["display"]["brightness"], 1, 255)) err("display.brightness", "Brightness must be 1-255");
+  if (!d["display"]["flip"].is<bool>()) err("display.flip", "Must be on or off");
+  if (!d["display"]["shift"].is<bool>()) err("display.shift", "Must be on or off");
+  if (!isPosixTz(d["display"]["tz"])) err("display.tz", "Time zone is not valid");
+  if (!d["display"]["night"]["on"].is<bool>()) err("display.night.on", "Must be on or off");
+  if (!isHHMM(d["display"]["night"]["start"])) err("display.night.start", "Use HH:MM");
+  if (!isHHMM(d["display"]["night"]["end"])) err("display.night.end", "Use HH:MM");
+  if (!isIntIn(d["display"]["night"]["brightness"], 1, 255)) err("display.night.brightness", "Brightness must be 1-255");
+
+  return errs.empty();
+}
+
+void cfgMask(JsonDocument &d) {
+  for (auto pr : {std::make_pair("wifi", "pass"), std::make_pair("device", "admin_pass")}) {
+    JsonVariant v = d[pr.first][pr.second];
+    const char *s = v.is<const char *>() ? v.as<const char *>() : "";
+    v.set(*s ? CFG_SECRET_MASK : "");
+  }
+}
+
+bool cfgNeedsReboot(JsonVariantConst a, JsonVariantConst b) {
+  std::string x, y;
+  for (const char *k : {"wifi", "nodes"}) {
+    x.clear();
+    y.clear();
+    serializeJson(a[k], x);
+    serializeJson(b[k], y);
+    if (x != y) return true;
+  }
+  const char *na = a["device"]["name"] | "", *nb = b["device"]["name"] | "";
+  return strcmp(na, nb) != 0;
+}
+
+void cfgToStruct(JsonVariantConst d, Config &c) {
+  c.wifiSsid = d["wifi"]["ssid"] | "";
+  c.wifiPass = d["wifi"]["pass"] | "";
+  c.name = d["device"]["name"] | "xrp-ticker";
+  c.adminPass = d["device"]["admin_pass"] | "";
+  c.nodes.clear();
+  for (JsonVariantConst n : d["nodes"].as<JsonArrayConst>()) c.nodes.push_back({n["url"] | "", n["insecure"] | false});
+  c.pairs.clear();
+  for (JsonVariantConst p : d["pairs"].as<JsonArrayConst>()) {
+    PairCfg pc;
+    pc.label = p["label"] | "";
+    pc.currency = p["currency"] | "";
+    pc.issuer = p["issuer"] | "";
+    pc.symbol = p["symbol"] | "";
+    pc.decimals = p["decimals"] | 4;
+    c.pairs.push_back(pc);
+  }
+  const char *ps = d["price_source"] | "auto";
+  c.priceSource = strcmp(ps, "book") == 0 ? PriceSource::Book : strcmp(ps, "amm") == 0 ? PriceSource::Amm : PriceSource::Auto;
+  c.rotateS = d["rotate_s"] | 0;
+  c.minRefreshS = d["min_refresh_s"] | 4;
+  c.views.clear();
+  for (JsonVariantConst v : d["views"].as<JsonArrayConst>()) c.views.push_back(v | "");
+  c.wallets.clear();
+  for (JsonVariantConst v : d["wallets"].as<JsonArrayConst>()) c.wallets.push_back(v | "");
+  c.alertPct = d["alerts"]["pct"] | 2.0f;
+  c.alertWindowMin = d["alerts"]["window_min"] | 5;
+  c.alertFlashS = d["alerts"]["flash_s"] | 3;
+  c.brightness = d["display"]["brightness"] | 255;
+  c.flip = d["display"]["flip"] | true;
+  c.shift = d["display"]["shift"] | true;
+  c.tz = d["display"]["tz"] | "UTC0";
+  c.nightOn = d["display"]["night"]["on"] | false;
+  c.nightStart = d["display"]["night"]["start"] | "22:00";
+  c.nightEnd = d["display"]["night"]["end"] | "07:00";
+  c.nightBrightness = d["display"]["night"]["brightness"] | 16;
+}
+
+std::string cfgErrorsJson(const std::vector<CfgError> &errs) {
+  JsonDocument d;
+  JsonArray a = d.to<JsonArray>();
+  for (auto &e : errs) {
+    JsonObject o = a.add<JsonObject>();
+    o["path"] = e.path;
+    o["msg"] = e.msg;
+  }
+  std::string s;
+  serializeJson(d, s);
+  return s;
+}

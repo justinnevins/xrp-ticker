@@ -1,0 +1,96 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+env:
+  ESPTOOL_VERSION: "5.7.0"
+  PLATFORMIO_VERSION: "6.2.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('platformio.ini') }}
+      - run: pip install "platformio==${PLATFORMIO_VERSION}" "esptool==${ESPTOOL_VERSION}"
+      - name: Version from tag
+        run: echo "XRPT_FW_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Build firmware
+        run: pio run -e heltec_v3
+      - name: Size limits
+        run: |
+          size=$(stat -c %s .pio/build/heltec_v3/firmware.bin)
+          gz=$(grep -oP 'WEB_INDEX_GZ_LEN = \K[0-9]+' include/web_index_gz.h)
+          echo "firmware.bin $size bytes (limit 1677721); web gz $gz bytes (limit 40960)"
+          test "$size" -lt 1677721
+          test "$gz" -lt 40960
+      - name: Merge image
+        run: python scripts/merge_image.py --out dist
+      - name: Manifest
+        run: python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --out dist/manifest.json
+      - name: Release notes
+        run: |
+          python - <<'PY'
+          import os, re
+          ver = os.environ["XRPT_FW_VERSION"]
+          body = ""
+          if os.path.exists("CHANGELOG.md"):
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              m = re.search(r"^##\s*\[?v?" + re.escape(ver) + r"\]?[^\n]*\n(.*?)(?=^##\s|\Z)", text, re.S | re.M)
+              if m:
+                  body = m.group(1).strip()
+          if not body:
+              body = "XRP Ticker firmware " + ver + " for the Heltec V3. Flash it from the installer site."
+          open("release-notes.md", "w", encoding="utf-8").write(body + "\n")
+          PY
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-rc*) flags="--prerelease" ;; esac
+          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # The release was published from the web UI, which also made the tag.
+            gh release upload "$GITHUB_REF_NAME" $assets --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" $flags \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              $assets
+          fi
+      - name: Assemble Pages content
+        run: |
+          mkdir -p _site/firmware
+          cp -r site/. _site/
+          cp dist/manifest.json dist/xrp-ticker-factory.bin _site/firmware/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
