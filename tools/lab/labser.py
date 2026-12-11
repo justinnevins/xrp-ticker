@@ -7,7 +7,8 @@ reset the board. Every command prints exactly one JSON object on stdout.
   labser.py PORT reset [--wait 10]           pulse EN, wait for XRPT BOOT
   labser.py PORT cmd "XRPT PING" [--timeout 5]
   labser.py PORT set [--timeout 40]          reads JSON from stdin, sends XRPT SET,
-                                             waits for XRPT IP (never echoes the JSON)
+                                             waits for XRPT IP after a reboot
+  labser.py PORT waitfor PREFIX [--timeout 300]  waits for a line starting with PREFIX
   labser.py PORT frame OUT.png [--inverted]  XRPT FRAME -> 512x256 PNG
   labser.py PORT monitor SECONDS FILE [--reset]
 """
@@ -118,7 +119,6 @@ def cmd_set(a):
     s = open_port(a.port)
     lines = []
     reply = send_and_reply(s, text, 10, lines)
-    del text, payload
     ip = None
     if reply and reply.startswith("XRPT OK SAVED REBOOT"):
         got = wait_for(s, "XRPT IP ", a.timeout, lines)
@@ -177,6 +177,14 @@ def cmd_frame(a):
     out({"ok": True, "png": a.png, "lit_pixels": lit, "inverted": a.inverted})
 
 
+def cmd_waitfor(a):
+    s = open_port(a.port)
+    lines = []
+    got = wait_for(s, a.prefix, a.timeout, lines)
+    s.close()
+    out({"ok": got is not None, "line": got, "lines": lines[-60:]}, 0 if got else 1)
+
+
 def cmd_monitor(a):
     s = open_port(a.port)
     if a.reset:
@@ -209,13 +217,16 @@ def main():
     p = sub.add_parser("frame")
     p.add_argument("png")
     p.add_argument("--inverted", action="store_true")
+    p = sub.add_parser("waitfor")
+    p.add_argument("prefix")
+    p.add_argument("--timeout", type=float, default=300)
     p = sub.add_parser("monitor")
     p.add_argument("seconds", type=float)
     p.add_argument("file")
     p.add_argument("--reset", action="store_true")
     a = ap.parse_args()
     try:
-        {"reset": cmd_reset, "cmd": cmd_cmd, "set": cmd_set, "frame": cmd_frame, "monitor": cmd_monitor}[a.c](a)
+        {"reset": cmd_reset, "cmd": cmd_cmd, "set": cmd_set, "frame": cmd_frame, "monitor": cmd_monitor, "waitfor": cmd_waitfor}[a.c](a)
     except serial.SerialException as e:
         out({"ok": False, "error": "serial: %s" % e}, 1)
 

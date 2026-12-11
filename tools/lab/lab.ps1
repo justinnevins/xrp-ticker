@@ -6,7 +6,8 @@ XRP Ticker lab kit. Runs in Windows PowerShell 5.1 and PowerShell 7.
 Every command writes out\<command>.json with run_id, ts, ok and details, and exits
 0 on success, 1 on failure. -Evidence <name> also copies that file (and frame.png
 or monitor.log when made) to evidence\<name>\.
-The Wi-Fi key is never printed or written in plain text.
+The lab never reads Wi-Fi keys. The board gets Wi-Fi from its own setup
+hotspot (scan the QR on the OLED once); provision waits for that.
 #>
 param(
   [Parameter(Position = 0, Mandatory = $true)][string]$Command,
@@ -28,8 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Lab = $PSScriptRoot
 $Out = Join-Path $Lab 'out'
-$Secrets = Join-Path $Lab 'secrets'
-New-Item -ItemType Directory -Force -Path $Out, $Secrets | Out-Null
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $EsptoolVersion = '5.7.0'
 $script:Py = $null
 $ProvisionAfter = 0
@@ -144,64 +144,6 @@ function Cmd-Flash {
   return Save-Result 'flash' ([bool]$b.ok) @{ port = $p; image = $Image; file = $bin; boot = $b.boot; boot_lines = $b.lines; esptool_tail = ($r.text -split "`n" | Select-Object -Last 6) -join "`n" }
 }
 
-function Get-WifiSsid {
-  $lines = netsh wlan show interfaces
-  foreach ($l in $lines) { if ($l -match '^\s*SSID\s*:\s*(.+)$') { return $Matches[1].Trim() } }
-  return $null
-}
-
-function Get-WifiKeyPlain([string]$Ssid) {
-  $lines = netsh wlan show profile name="$Ssid" key=clear
-  foreach ($l in $lines) { if ($l -match '^\s*Key Content\s*:\s*(.+)$') { return $Matches[1].Trim() } }
-  return $null
-}
-
-function Get-WifiCreds {
-  # Returns @{ssid; key(SecureString)} or $null. Never prints the key.
-  $ssid = Get-WifiSsid
-  if (-not $ssid) { return $null }
-  $cache = Join-Path $Secrets 'wifi.xml'
-  if (Test-Path $cache) {
-    $c = Import-Clixml $cache
-    if ($c.ssid -eq $ssid) { return @{ ssid = $ssid; key = $c.key; source = 'cache' } }
-  }
-  $plain = Get-WifiKeyPlain $ssid
-  if ($plain) {
-    $sec = ConvertTo-SecureString $plain -AsPlainText -Force
-    $plain = $null
-    [pscustomobject]@{ ssid = $ssid; key = $sec } | Export-Clixml $cache
-    return @{ ssid = $ssid; key = $sec; source = 'netsh' }
-  }
-  # Elevated helper, once: reads the key and saves it DPAPI-encrypted for this user.
-  $helper = Join-Path $Secrets 'read-key.ps1'
-  @'
-param([string]$Ssid, [string]$Dest)
-$k = $null
-foreach ($l in (netsh wlan show profile name="$Ssid" key=clear)) { if ($l -match '^\s*Key Content\s*:\s*(.+)$') { $k = $Matches[1].Trim() } }
-if ($k) { [pscustomobject]@{ ssid = $Ssid; key = (ConvertTo-SecureString $k -AsPlainText -Force) } | Export-Clixml $Dest }
-'@ | Set-Content -Encoding UTF8 $helper
-  $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$helper`" -Ssid `"$ssid`" -Dest `"$cache`""
-  try { Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList $argList } catch { return $null }
-  Remove-Item $helper -Force -ErrorAction SilentlyContinue
-  if (Test-Path $cache) {
-    $c = Import-Clixml $cache
-    if ($c.ssid -eq $ssid) { return @{ ssid = $ssid; key = $c.key; source = 'elevated' } }
-  }
-  return $null
-}
-
-function Unprotect([System.Security.SecureString]$s) {
-  $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
-  try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
-}
-
-function Cmd-Wifi {
-  $c = Get-WifiCreds
-  if (-not $c) { return Save-Result 'wifi' $false @{ error = 'No connected Wi-Fi or key unavailable'; ssid = (Get-WifiSsid) } }
-  $len = (Unprotect $c.key).Length
-  return Save-Result 'wifi' $true @{ ssid = $c.ssid; key_saved = $true; key_length = $len; source = $c.source }
-}
-
 function Test-XrplWs([string]$Url) {
   try {
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
@@ -246,8 +188,17 @@ function Cmd-Provision {
   if (-not $p) { return Save-Result 'provision' $false @{ error = 'No port' } }
   $fn = Read-Result 'findnode'
   if (-not $fn -or -not $fn.ok -or $fn.run_id -ne $RunId) { [void](Cmd-Findnode); $fn = Read-Result 'findnode' }
-  $c = Get-WifiCreds
-  if (-not $c) { return Save-Result 'provision' $false @{ error = 'Wi-Fi credentials unavailable' } }
+  # 1. The board must already be on Wi-Fi (entered by a person through the setup hotspot).
+  $st = Labser @($p, 'cmd', 'XRPT STATE', '--timeout', '8')
+  $waited = $null
+  if (-not ($st.json -and $st.json.wifi -and $st.json.wifi.ip)) {
+    $wait = 300
+    if ($ProvisionAfter -gt 0) { $wait = [Math]::Max($ProvisionAfter, 30) }
+    $w = Labser @($p, 'waitfor', 'XRPT IP ', '--timeout', "$wait")
+    $waited = $w.line
+    if (-not $w.ok) { return Save-Result 'provision' $false @{ port = $p; error = "Board has no Wi-Fi. Scan the QR on its screen and enter Wi-Fi (waited $wait s)"; lines = $w.lines } }
+  }
+  # 2. Send lab.json (no Wi-Fi fields: the board keeps what it has).
   $cfg = Get-Content -Raw (Join-Path $Lab 'lab.json') | ConvertFrom-Json
   $cfg.PSObject.Properties.Remove('lab')
   $nodes = @()
@@ -256,12 +207,9 @@ function Cmd-Provision {
     $nodes += $n
   }
   $cfg.nodes = $nodes
-  $cfg | Add-Member -NotePropertyName wifi -NotePropertyValue ([pscustomobject]@{ ssid = $c.ssid; pass = (Unprotect $c.key) }) -Force
   $json = $cfg | ConvertTo-Json -Depth 8 -Compress
-  $cfg = $null
-  $r = Labser @($p, 'set', '--timeout', '40', '--after', "$ProvisionAfter") $json
-  $json = $null
-  return Save-Result 'provision' ([bool]$r.ok) @{ port = $p; ip = $r.ip; reply = $r.reply; lines = $r.lines; nodes = @($nodes | ForEach-Object { $_.url }); ssid = $c.ssid }
+  $r = Labser @($p, 'set', '--timeout', '40') $json
+  return Save-Result 'provision' ([bool]$r.ok) @{ port = $p; ip = $r.ip; reply = $r.reply; lines = $r.lines; nodes = @($nodes | ForEach-Object { $_.url }); joined = $waited }
 }
 
 function Cmd-Serial([string]$Name, [string]$Line) {
@@ -371,9 +319,8 @@ function Cmd-All {
   $steps = [ordered]@{}
   $steps.port = Cmd-Port
   if ($steps.port) { $steps.flash = Cmd-Flash }
-  $steps.wifi = Cmd-Wifi
   $steps.findnode = Cmd-Findnode
-  if ($steps.flash -and $steps.wifi) { $steps.provision = Cmd-Provision }
+  if ($steps.flash) { $steps.provision = Cmd-Provision }
   if ($steps.provision) {
     $deadline = (Get-Date).AddSeconds(60)
     do { Start-Sleep -Seconds 3; $steps.state = Cmd-Serial 'state' 'XRPT STATE'; $s = (Read-Result 'state').state }
@@ -394,7 +341,6 @@ try {
     'setup' { $ok = Cmd-Setup }
     'port' { $ok = Cmd-Port }
     'flash' { $ok = Cmd-Flash }
-    'wifi' { $ok = Cmd-Wifi }
     'findnode' { $ok = Cmd-Findnode }
     'provision' { $ok = Cmd-Provision }
     'ping' { $ok = Cmd-Serial 'ping' 'XRPT PING' }

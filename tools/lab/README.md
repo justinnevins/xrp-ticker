@@ -1,7 +1,8 @@
 # Lab kit
 
 Scripts that flash, provision and inspect a Heltec V3 from a Windows PC, so a
-firmware change can be tested on real hardware without manual steps.
+firmware change can be tested on real hardware. The lab never reads the PC's
+Wi-Fi keys: the board gets Wi-Fi once through its own setup hotspot.
 
 | File | Purpose |
 |---|---|
@@ -28,9 +29,8 @@ result (and a fresh `frame.png` or `monitor.log`) to `evidence\<name>\`.
 | `setup` | Finds Python 3.10+ (installs 3.12 with winget if missing), installs esptool and pyserial |
 | `port` | Finds the CP2102 port (USB VID 10C4, PID EA60) |
 | `flash -Image factory\|app` | Factory image at 0x0 (erases settings) or app image at 0x10000 (keeps settings), then waits for `XRPT BOOT` |
-| `wifi` | Reads the PC's current Wi-Fi name and saved key. The key is stored only as a DPAPI-encrypted file in `secrets\` and is never printed. If Windows needs admin rights to read it, one UAC prompt appears, once |
 | `findnode` | Finds an XRPL node with WebSocket on port 6006 on the LAN |
-| `provision [-Seconds n]` | Sends Wi-Fi plus `lab.json` with `XRPT SET`, waits for `XRPT IP`; `-Seconds` keeps logging afterwards |
+| `provision [-Seconds n]` | If the board has no Wi-Fi yet, waits (default 300 s) while a person scans the QR on its screen and enters Wi-Fi on the setup page. Then sends `lab.json` with `XRPT SET` and waits for `XRPT IP` |
 | `ping`, `get`, `state`, `serial -Text "<line>"` | Serial commands |
 | `frame` | Saves the OLED as `out\frame.png` (4x scale) |
 | `http -Method GET\|POST -Path <p> [-Body <file or json>] [-Auth <pass>]` | HTTP request to the device |
@@ -38,7 +38,7 @@ result (and a fresh `frame.png` or `monitor.log`) to `evidence\<name>\`.
 | `job -Path <p> -Body <file or json>` | Starts a job and polls `/api/job` until done (30 s) |
 | `aps` | Lists visible Wi-Fi networks |
 | `monitor -Seconds n [-Reset]` | Serial capture to `out\monitor.log` |
-| `all` | `setup`, `port`, `flash`, `wifi`, `findnode`, `provision`, `state`, `frame`, `http GET /api/state`; writes `out\summary.json` |
+| `all` | `setup`, `port`, `flash`, `findnode`, `provision`, `state`, `frame`, `http GET /api/state`; writes `out\summary.json` |
 
 The device IP for `http`, `upload` and `job` comes from the last `state` or
 `provision` result, or from `-Ip`.
