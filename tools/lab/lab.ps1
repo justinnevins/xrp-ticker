@@ -91,9 +91,13 @@ function Invoke-Py([string[]]$PyArgs, [string]$Stdin = $null) {
 
 function Labser([string[]]$LsArgs, [string]$Stdin = $null) {
   $r = Invoke-Py (@((Join-Path $Lab 'labser.py')) + $LsArgs) $Stdin
-  $lastJson = ($r.text -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1)
-  if (-not $lastJson) { return [pscustomobject]@{ ok = $false; error = $r.text } }
-  return ($lastJson | ConvertFrom-Json)
+  # labser prints one JSON result line; board output echoed before it may also
+  # start with '{', so use the last line that parses as JSON.
+  $lines = @($r.text -split "`n" | Where-Object { $_.Trim().StartsWith('{') })
+  for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+    try { return ($lines[$i] | ConvertFrom-Json -ErrorAction Stop) } catch {}
+  }
+  return [pscustomobject]@{ ok = $false; error = $r.text }
 }
 
 function Get-LabPort {
@@ -164,10 +168,16 @@ function Test-XrplWs([string]$Url) {
   } catch { return $false }
 }
 
+# The board can only reach the node over the local network, so skip VPN
+# addresses (for example 100.64.0.0/10) that a name may also resolve to.
+function Test-LanIp([string]$A) {
+  return ($A -match '^10\.' -or $A -match '^192\.168\.' -or $A -match '^172\.(1[6-9]|2[0-9]|3[01])\.')
+}
+
 function Cmd-Findnode {
   $cands = New-Object System.Collections.Generic.List[string]
   foreach ($n in 'jn-XRPL-node', 'jn-XRPL-node.local') {
-    try { Resolve-DnsName $n -Type A -ErrorAction Stop | Where-Object { $_.IPAddress } | ForEach-Object { $cands.Add($_.IPAddress) } } catch {}
+    try { Resolve-DnsName $n -Type A -ErrorAction Stop | Where-Object { $_.IPAddress } | Where-Object { Test-LanIp $_.IPAddress } | ForEach-Object { $cands.Add($_.IPAddress) } } catch {}
   }
   foreach ($ip in $cands) { if (Test-XrplWs "ws://${ip}:6006/") { return Save-Result 'findnode' $true @{ ip = $ip; how = 'name' } } }
   $hosts = New-Object System.Collections.Generic.List[string]
