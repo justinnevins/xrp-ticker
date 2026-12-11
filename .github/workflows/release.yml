@@ -62,10 +62,17 @@ jobs:
         run: |
           flags=""
           case "$GITHUB_REF_NAME" in *-rc*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" $flags \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md \
-            dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json
+          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # The release was published from the web UI, which also made the tag.
+            gh release upload "$GITHUB_REF_NAME" $assets --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" $flags \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              $assets
+          fi
       - name: Assemble Pages content
         run: |
           mkdir -p _site/firmware
