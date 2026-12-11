@@ -229,11 +229,13 @@ static void drawTicker(const Frame &f, bool wifiUp) {
   }
   drawCentered(41, ch);
 
-  if (f.source == price::Source::Amm) {
-    if (price::has(f.amm)) drawCentered(53, "AMM " + fmtNum(f.amm, f.decimals));
-  } else {
+  // Same bottom row for every pair: bid and ask from the order book. The AMM
+  // price is shown only when the book has neither side.
+  if (price::has(f.bid) || price::has(f.ask)) {
     if (price::has(f.bid)) text(0, 53, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "B " + fmtNum(f.bid, f.decimals));
     if (price::has(f.ask)) text(127, 53, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "A " + fmtNum(f.ask, f.decimals));
+  } else if (price::has(f.amm)) {
+    drawCentered(53, "AMM " + fmtNum(f.amm, f.decimals));
   }
 }
 

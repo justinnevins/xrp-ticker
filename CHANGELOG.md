@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+### Changed
+- The ticker screen shows bid and ask on the bottom row for every pair. Before, pairs priced from the AMM showed the AMM price there instead. The AMM price now appears only when the order book is empty.
+
 ## 2.0.0
 
 A rewrite. You set up the ticker in your browser, and you change every setting at runtime. There is no `config.h` any more.
