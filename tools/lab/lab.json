@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    { "url": "ws://<LAN IP>:6006/", "insecure": false },
+    { "url": "wss://xrpl.carbonvibe.com:6006/", "insecure": false },
+    { "url": "wss://xrplcluster.com:443/", "insecure": false }
+  ],
+  "display": { "tz": "MST7MDT,M3.2.0,M11.1.0" },
+  "wallets": ["rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"],
+  "views": ["ticker", "chart", "portfolio", "network"],
+  "lab": { "admin_test_pass": "labtest123" }
+}
