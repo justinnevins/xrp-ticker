@@ -339,6 +339,8 @@ void loadConfig() {
   }
 }
 
+bool sendTracked(Kind kind, int idx, uint32_t gen, const std::function<String(uint32_t)> &build);
+
 // Moves the live subscription to the configured payment address.
 void syncPaymentSub() {
   if (!g_connected || g_subAddr == g_c.payAddress) return;
