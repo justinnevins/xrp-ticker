@@ -66,6 +66,7 @@ function Refresh-Path {
 
 function Find-Python {
   if ($script:Py) { return $script:Py }
+  $ErrorActionPreference = 'Continue'
   foreach ($c in @(@('py', '-3'), @('python'))) {
     try {
       $v = & $c[0] $c[1..9] --version 2>&1
@@ -76,6 +77,9 @@ function Find-Python {
 }
 
 function Invoke-Py([string[]]$PyArgs, [string]$Stdin = $null) {
+  # Python and esptool write warnings to stderr; in Windows PowerShell 5.1 a
+  # redirected stderr line is an error record, so do not let it stop the script.
+  $ErrorActionPreference = 'Continue'
   $py = Find-Python
   if (-not $py) { throw 'Python 3.10+ not found; run lab.ps1 setup' }
   $all = @()
