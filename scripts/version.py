@@ -36,15 +36,30 @@ print("XRPT version.py: FW_VERSION=%s" % FW_VERSION)
 env.Append(CPPDEFINES=[("FW_VERSION", '\\"%s\\"' % FW_VERSION)])  # noqa: F821
 
 
+def appdesc_offset(data):
+    """File offset of the .flash.appdesc section in a 32-bit little-endian ELF."""
+    if data[:4] != b"\x7fELF" or data[4] != 1:
+        return -1
+    e_shoff, = struct.unpack_from("<I", data, 0x20)
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 0x2E)
+    def sh(i):
+        return struct.unpack_from("<IIIIIIIIII", data, e_shoff + i * e_shentsize)
+    strtab_off = sh(e_shstrndx)[4]
+    for i in range(e_shnum):
+        h = sh(i)
+        end = data.index(b"\0", strtab_off + h[0])
+        if data[strtab_off + h[0]:end] == b".flash.appdesc":
+            return h[4]
+    return -1
+
+
 def patch_app_desc(source, target, env):
     elf = env.subst("$BUILD_DIR/${PROGNAME}.elf")
     with open(elf, "r+b") as f:
         data = f.read()
-        idx = data.find(APP_DESC_MAGIC)
-        if idx < 0:
-            raise SystemExit("version.py: esp_app_desc_t magic not found in ELF")
-        if data.find(APP_DESC_MAGIC, idx + 4) >= 0:
-            raise SystemExit("version.py: esp_app_desc_t magic found twice in ELF")
+        idx = appdesc_offset(data)
+        if idx < 0 or data[idx:idx + 4] != APP_DESC_MAGIC:
+            raise SystemExit("version.py: esp_app_desc_t not found in .flash.appdesc")
         # esp_app_desc_t: magic(4) secure_version(4) reserv1(8) version[32] project_name[32]
         f.seek(idx + 16)
         f.write(FW_VERSION.encode().ljust(32, b"\0")[:32])
