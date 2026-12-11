@@ -32,6 +32,8 @@ $Secrets = Join-Path $Lab 'secrets'
 New-Item -ItemType Directory -Force -Path $Out, $Secrets | Out-Null
 $EsptoolVersion = '5.7.0'
 $script:Py = $null
+$ProvisionAfter = 0
+if ($PSBoundParameters.ContainsKey('Seconds')) { $ProvisionAfter = $Seconds }
 
 function Now { (Get-Date).ToString('o') }
 
@@ -257,9 +259,7 @@ function Cmd-Provision {
   $cfg | Add-Member -NotePropertyName wifi -NotePropertyValue ([pscustomobject]@{ ssid = $c.ssid; pass = (Unprotect $c.key) }) -Force
   $json = $cfg | ConvertTo-Json -Depth 8 -Compress
   $cfg = $null
-  $after = 0
-  if ($PSBoundParameters.ContainsKey('Seconds')) { $after = $Seconds }
-  $r = Labser @($p, 'set', '--timeout', '40', '--after', "$after") $json
+  $r = Labser @($p, 'set', '--timeout', '40', '--after', "$ProvisionAfter") $json
   $json = $null
   return Save-Result 'provision' ([bool]$r.ok) @{ port = $p; ip = $r.ip; reply = $r.reply; lines = $r.lines; nodes = @($nodes | ForEach-Object { $_.url }); ssid = $c.ssid }
 }
