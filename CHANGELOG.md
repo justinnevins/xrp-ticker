@@ -1,0 +1,42 @@
+# Changelog
+
+## 2.0.0
+
+A rewrite. You set up the ticker in your browser, and you change every setting at runtime. There is no `config.h` any more.
+
+### Added
+
+- Browser installer on GitHub Pages, at https://justinnevins.github.io/xrp-ticker/. Works in Chrome and Edge on Windows, macOS and Linux. No PlatformIO needed.
+- Three ways to set up Wi-Fi: Improv Wi-Fi in the installer, a setup hotspot with a QR code and PIN on the screen, and the settings app.
+- Settings app at http://xrp-ticker.local with a live copy of the OLED, Next view and Next pair buttons, node and pair tests, backup and restore, and firmware upload.
+- Up to 4 pairs at once, with optional rotation. Presets for USD, RLUSD and SOLO, and support for any issued currency.
+- Per pair price source: order book, AMM pool, or automatic with fallback to the AMM pool.
+- Up to 3 nodes with failover. Public nodes, your own node over `ws://` on your network, or `wss://` with an optional certificate check skip.
+- Refresh when a new ledger closes, with a minimum interval you can set.
+- New views: 24 hour chart and network stats, next to the ticker and portfolio views.
+- Portfolio tracking for up to 10 wallets.
+- Price alerts with a threshold, a time window and a flash length.
+- Night dimming on a schedule, time zone setting, and pixel shift against burn-in.
+- Optional admin password for the web app and API.
+- HTTP API and USB serial commands (`XRPT PING`, `GET`, `SET`, `STATE`, `FRAME`, `RESET`). See [docs/CONFIG.md](docs/CONFIG.md).
+- Over the air updates from the settings app. The ticker checks that an image is an XRP Ticker app image before it writes it.
+- Wi-Fi recovery: the ticker reconnects with backoff, and opens its setup hotspot after 5 minutes without Wi-Fi.
+- PRG button gestures: tap for next view, hold for next pair, hold 8 seconds for setup mode, hold 5 seconds at power on for a factory reset.
+- Documentation for users and for developers on Windows, macOS and Linux.
+- Automated tests and CI builds. Tagged releases publish the firmware and the installer page.
+
+### Changed
+
+- Settings now live in flash and no longer in `include/config.h`. Delete your old `config.h` after you install v2.
+- Secure connections use a bundle of root certificates, not a single pinned root. This covers Let's Encrypt, Google Trust Services and the public XRPL nodes.
+- The WebSocket and OLED libraries changed. Libraries are pinned to exact versions.
+- The build targets the pioarduino platform 55.03.39 (Arduino-ESP32 3.3.9).
+
+### Removed
+
+- `include/config.h.example` and compile time settings.
+
+### Upgrade notes
+
+- Flashing the factory image erases saved settings. There are none to lose when you come from v1, so install from the installer page and set up again.
+- Later 2.x updates can use System > Firmware in the settings app, which keeps your settings.

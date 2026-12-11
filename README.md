@@ -1,192 +1,90 @@
-# XRP Price Ticker
+# XRP Ticker
 
-Live XRP price from the XRPL DEX displayed on a Heltec WiFi LoRa 32 V3.
+Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3. Set it up in your browser. No code, no drivers to build, no files to edit.
 
-![Heltec XRP Ticker](docs/ticker-demo.jpg)
+![XRP Ticker on a Heltec WiFi LoRa 32 V3](docs/ticker-demo.jpg)
 
-## Features
+## What it is
 
-- **Real-time pricing** from the XRPL decentralized exchange
-- **Portfolio tracking** - Monitor total XRP across multiple wallets (press PRG button to switch views)
-- **Configurable trading pairs** - XRP/USD, XRP/RLUSD, XRP/SOLO, or any issued currency
-- **Price change alerts** - Screen inverts when price moves beyond threshold
-- **Percent change indicator** - Shows ^ / v with % change from recent price
-- **Bid/Ask spread** displayed at bottom
-- **Secure WebSocket** connection to XRPL nodes
-- **Configurable update interval**
+XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) (ESP32-S3 with a built-in OLED). It reads prices straight from the XRP Ledger decentralized exchange and shows them on the screen.
+
+- Track up to 4 pairs, such as XRP/USD, XRP/RLUSD and XRP/SOLO. Add any issued currency.
+- Views: price, 24 hour chart, wallet portfolio and network stats.
+- The screen inverts when the price moves past your alert threshold.
+- Falls back to the AMM pool price when the order book is empty.
+- Switches to a backup node if your node goes down.
+- Night dimming and pixel shift to protect the screen.
+- Settings app in your browser, with a live copy of the OLED.
+
+## Install in 3 steps
+
+You need a Heltec WiFi LoRa 32 V3, a USB cable that carries data, and Chrome or Edge on Windows, macOS or Linux. Safari and Firefox cannot talk to USB devices.
+
+1. Plug the board into your computer.
+2. Open the installer page: https://justinnevins.github.io/xrp-ticker/
+3. Click Install, pick the serial port, and enter your Wi-Fi name and password when asked.
+
+The ticker joins your Wi-Fi and shows a price. A fresh install erases any saved settings. To update and keep your settings, see [Updating](#updating).
+
+No port in the list? See [Troubleshooting](docs/TROUBLESHOOTING.md).
+
+## Pick your pair and node
+
+Open http://xrp-ticker.local in a browser on the same network. If the name does not load, use the IP address shown on the Network view of the screen.
+
+The settings app has six tabs:
+
+| Tab | What you set |
+|---|---|
+| Pairs | Up to 4 pairs, price source, rotation, refresh rate |
+| Node | Up to 3 XRPL nodes, in failover order. Public or your own |
+| Wallets | Up to 10 r-addresses to add up in the portfolio view |
+| Display | Brightness, flip, pixel shift, view order, alerts, night mode, time zone |
+| Wi-Fi | Network, device name, optional admin password |
+| System | Backup, restore, firmware update, reboot, factory reset |
+
+Use the Test button next to a pair or node to check it before you save.
+
+## Using the ticker
+
+The PRG button is on the board.
+
+| Press | What happens |
+|---|---|
+| Tap | Next view |
+| Hold 0.6 to 8 seconds | Next pair |
+| Hold 8 seconds | Setup mode (hold 8 seconds again to leave) |
+| Hold 5 seconds while the splash shows | Factory reset |
+
+Do not hold PRG while you plug the board in. That starts the ROM bootloader instead of the ticker.
+
+On the ticker view, the top line shows the pair and status. The big number is the mid price. Below it is the change, such as `^ 1.25%` for up or `v 0.42%` for down. The bottom line shows bid and ask.
+
+## Setup mode
+
+If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspot named `XRPT-` plus four characters. The screen shows a QR code and an 8 digit PIN. Scan the code with your phone to join, then finish setup on the page that opens. The PIN is new each time and only appears on the screen.
+
+## Updating
+
+Open http://xrp-ticker.local, go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases). Your settings stay. Do not upload the factory image there. The ticker rejects it.
+
+## Protect your settings
+
+Use System > Download backup now and then. Restore from the same tab. Backups never contain your Wi-Fi password or admin password. A restore keeps the ones already on the ticker. On a ticker that was reset, enter them again.
+
+Set an admin password on the Wi-Fi tab if others share your network. The web app is for your local network only. Do not forward port 80 to the internet.
+
+## More docs
+
+- [Config reference](docs/CONFIG.md): every setting, the serial commands and the HTTP API
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Building from source](docs/DEVELOPING.md)
+- [Changelog](CHANGELOG.md)
 
 ## Hardware
 
-- [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) (ESP32-S3 with built-in OLED)
-
-Other ESP32 boards with SSD1306 OLED displays should work with pin configuration changes.
-
-## Quick Start
-
-### 1. Install PlatformIO
-
-Install [PlatformIO IDE](https://platformio.org/install/ide?install=vscode) for VS Code, or the [PlatformIO CLI](https://platformio.org/install/cli).
-
-### 2. Clone and Configure
-
-```bash
-git clone https://github.com/justinnevins/xrp-ticker.git
-cd xrp-ticker
-
-# Create your config file
-cp include/config.h.example include/config.h
-```
-
-Edit `include/config.h` with your settings:
-
-```c
-// Your WiFi
-#define WIFI_SSID "YourWiFiName"
-#define WIFI_PASSWORD "YourWiFiPassword"
-
-// Trading pair (see config.h.example for presets)
-#define QUOTE_CURRENCY "USD"
-#define QUOTE_ISSUER "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B"
-#define QUOTE_SYMBOL "$"
-#define DISPLAY_LABEL "XRP/USD"
-```
-
-### 3. Build and Upload
-
-```bash
-# Using PlatformIO CLI
-pio run -t upload
-
-# Monitor serial output (optional)
-pio device monitor
-```
-
-## Configuration Options
-
-### Trading Pairs
-
-The ticker shows XRP priced in your chosen quote currency. Edit `config.h`:
-
-| Pair | QUOTE_CURRENCY | QUOTE_ISSUER | Notes |
-|------|----------------|--------------|-------|
-| XRP/USD | `USD` | `rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B` | Bitstamp USD |
-| XRP/RLUSD | `524C555344000000000000000000000000000000` | `rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De` | Ripple USD |
-| XRP/SOLO | `534F4C4F00000000000000000000000000000000` | `rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz` | Sologenic |
-
-For other currencies, find the issuer address on [xrpscan.com/tokens](https://xrpscan.com/tokens) or your preferred explorer.
-
-### XRPL Nodes
-
-Public nodes (recommended for most users):
-- `xrplcluster.com` (port 443) - Community cluster
-- `s1.ripple.com` (port 443) - Ripple's public node
-- `s2.ripple.com` (port 443) - Ripple's public node
-
-Or use your own node for lower latency.
-
-### Update Interval
-
-```c
-#define PRICE_UPDATE_INTERVAL 5000  // milliseconds
-```
-
-Lower values = more responsive, but more load on the XRPL node. Recommended: 1000-10000ms.
-
-### Price Alerts
-
-Configure alerts when price moves significantly:
-
-```c
-// Alert when price changes more than 2%
-#define ALERT_THRESHOLD_PERCENT 2.0
-
-// Compare to price from 5 minutes ago
-#define ALERT_TIME_WINDOW_MS 300000
-
-// Invert display for 3 seconds when alert triggers
-#define ALERT_FLASH_DURATION_MS 3000
-```
-
-When triggered, the display inverts (white on black → black on white) to catch your attention. The ^ / v indicator always shows current % change from the configured time window.
-
-### Portfolio Tracking (Optional)
-
-Add your XRPL wallet addresses to track total holdings:
-
-```c
-const char* WALLET_ADDRESSES[] = {
-    "rYourAddress1...",
-    "rYourAddress2...",
-    "rYourAddress3..."
-};
-#define WALLET_COUNT 3
-```
-
-Press the **PRG button** (small button near USB port) to switch between:
-- **Price ticker** (default) - Live price with bid/ask
-- **Portfolio view** - Total XRP and USD value across all wallets
-
-## Display Layout
-
-```
-XRP/USD              LIVE
-                         
-      $2.4532           
-       ▲ 1.25%          
-2.4530            2.4534
-```
-
-- **Top left:** Trading pair label
-- **Top right:** Connection status (LIVE / ...)
-- **Center:** Mid-price (large font)
-- **Below price:** Change indicator (▲/▼ with %)
-- **Bottom:** Bid (left) / Ask (right) spread
-
-When a price alert triggers (change exceeds threshold), the entire display inverts colors for visibility.
-
-## Troubleshooting
-
-### WiFi won't connect
-- Verify credentials in `config.h`
-- ESP32 only supports 2.4GHz networks (not 5GHz)
-- Check serial monitor for status
-
-### WebSocket connection fails
-- Try a different XRPL node
-- Test node connectivity: `wscat -c wss://xrplcluster.com`
-- Check if your network blocks WebSocket connections
-
-### No price displayed
-- The trading pair may have low liquidity on the DEX
-- Check serial monitor for error messages
-- Verify the issuer address is correct
-
-### Display issues
-- Ensure proper I2C pin configuration for your board
-- Try power cycling the device
-
-## How It Works
-
-1. Connects to WiFi
-2. Opens secure WebSocket to an XRPL node
-3. Queries the DEX order book for the configured pair
-4. Calculates mid-price from best bid/ask
-5. Updates the OLED display
-6. Repeats at configured interval
-
-The ticker queries both sides of the order book to show the spread and calculate an accurate mid-price.
+[Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/). Other boards are not supported in v2.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE)
-
-## Contributing
-
-Pull requests welcome! Please test on actual hardware before submitting.
-
-## Credits
-
-Built with:
-- [ArduinoWebsockets](https://github.com/gilmaimon/ArduinoWebsockets)
-- [ArduinoJson](https://arduinojson.org/)
-- [ESP8266 and ESP32 OLED driver](https://github.com/ThingPulse/esp8266-oled-ssd1306)
+MIT. See [LICENSE](LICENSE).
