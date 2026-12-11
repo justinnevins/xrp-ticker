@@ -46,7 +46,7 @@ After two failed joins, the ticker starts its setup hotspot. See the next sectio
 
 When the ticker has no Wi-Fi, or cannot join, its screen shows a QR code and the words `SETUP`, a network name like `XRPT-1A2B` and an 8 digit PIN.
 
-1. Scan the QR code with your phone camera, or pick `XRPT-...` in your Wi-Fi list and type the PIN.
+1. On your phone, pick `XRPT-...` in your Wi-Fi list and type the PIN as the password. You can also try scanning the QR code with your camera, but small screens do not always scan well.
 2. Your phone should open the setup page by itself. If not, open http://192.168.4.1/ in a browser.
 3. Pick your Wi-Fi on the Wi-Fi tab and save.
 
