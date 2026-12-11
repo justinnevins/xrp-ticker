@@ -115,7 +115,8 @@ String stateJson() {
 
     JsonObject node = d["node"].to<JsonObject>();
     node["url"] = s.nodeUrl;
-    node["tls"] = tlsName(s.tls);
+    // TLS mode describes a live link only; while connecting there is none yet.
+    node["tls"] = s.nodeConnected ? tlsName(s.tls) : "none";
     node["connected"] = s.nodeConnected;
     node["ledger"] = s.ledger;
     node["ms"] = s.pingMs;
