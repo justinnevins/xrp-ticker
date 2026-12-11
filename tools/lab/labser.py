@@ -114,7 +114,7 @@ def cmd_cmd(a):
 
 
 def cmd_set(a):
-    payload = json.loads(sys.stdin.read())
+    payload = json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
     text = "XRPT SET " + json.dumps(payload, separators=(",", ":"))
     s = open_port(a.port)
     lines = []

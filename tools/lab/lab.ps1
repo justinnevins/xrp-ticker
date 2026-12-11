@@ -205,12 +205,21 @@ function Cmd-Provision {
   # 1. The board must already be on Wi-Fi (entered by a person through the setup hotspot).
   $st = Labser @($p, 'cmd', 'XRPT STATE', '--timeout', '8')
   $waited = $null
-  if (-not ($st.json -and $st.json.wifi -and $st.json.wifi.ip)) {
+  # In setup mode wifi.ip is the board's own hotspot address, so also require
+  # run mode and a saved network name.
+  $joined = $st.json -and $st.json.mode -ne 'setup' -and $st.json.wifi -and $st.json.wifi.ip -and $st.json.wifi.ssid
+  if (-not $joined) {
     $wait = 300
     if ($ProvisionAfter -gt 0) { $wait = [Math]::Max($ProvisionAfter, 30) }
-    $w = Labser @($p, 'waitfor', 'XRPT IP ', '--timeout', "$wait")
-    $waited = $w.line
-    if (-not $w.ok) { return Save-Result 'provision' $false @{ port = $p; error = "Board has no Wi-Fi. Scan the QR on its screen and enter Wi-Fi (waited $wait s)"; lines = $w.lines } }
+    # Poll state, so a join that happened before this point is not missed.
+    $deadline = (Get-Date).AddSeconds($wait)
+    do {
+      Start-Sleep -Seconds 5
+      $st = Labser @($p, 'cmd', 'XRPT STATE', '--timeout', '8')
+      $joined = $st.json -and $st.json.mode -ne 'setup' -and $st.json.wifi -and $st.json.wifi.ip -and $st.json.wifi.ssid
+    } while (-not $joined -and (Get-Date) -lt $deadline)
+    if (-not $joined) { return Save-Result 'provision' $false @{ port = $p; error = "Board has no Wi-Fi. Join its setup hotspot and enter Wi-Fi (waited $wait s)" } }
+    $waited = $st.json.wifi.ip
   }
   # 2. Send lab.json (no Wi-Fi fields: the board keeps what it has).
   $cfg = Get-Content -Raw (Join-Path $Lab 'lab.json') | ConvertFrom-Json
