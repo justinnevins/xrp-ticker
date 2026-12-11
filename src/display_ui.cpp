@@ -337,14 +337,16 @@ static void buildQr(const String &payload) {
 static void drawSetup(const Frame &f) {
   buildQr("WIFI:T:WPA;S:" + f.apSsid + ";P:" + f.apPin + ";;");
   if (gQrOk) {
+    // Lit 64x64 square with the code centered in it: phone cameras need as
+    // much light quiet zone as the panel allows around the dark modules.
     int scale = (gQr.size * 2 + 2 <= 64) ? 2 : 1;
-    int span = gQr.size * scale + 2;
+    int off = (64 - gQr.size * scale) / 2;
     display.setColor(WHITE);
-    display.fillRect(0, 0, span, span);
+    display.fillRect(0, 0, 64, 64);
     display.setColor(BLACK);
     for (int y = 0; y < gQr.size; y++)
       for (int x = 0; x < gQr.size; x++)
-        if (qrcode_getModule(&gQr, x, y)) display.fillRect(1 + x * scale, 1 + y * scale, scale, scale);
+        if (qrcode_getModule(&gQr, x, y)) display.fillRect(off + x * scale, off + y * scale, scale, scale);
     display.setColor(WHITE);
   }
   text(66, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "SETUP");
