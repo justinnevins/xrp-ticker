@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      fw_version:
+        description: "Firmware version override (optional)"
+        required: false
+        default: ""
 
 env:
   ESPTOOL_VERSION: "5.7.0"
@@ -41,6 +46,8 @@ jobs:
           key: pio-esp32-${{ hashFiles('platformio.ini') }}
       - run: pip install "platformio==${PLATFORMIO_VERSION}" "esptool==${ESPTOOL_VERSION}"
       - name: Build firmware
+        env:
+          XRPT_FW_VERSION: ${{ github.event.inputs.fw_version }}
         run: pio run -e heltec_v3
       - name: Size limits
         run: |
