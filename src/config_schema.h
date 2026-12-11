@@ -1,0 +1,89 @@
+// Config schema: defaults, merge, validation, masking and typed view.
+// Pure C++ (ArduinoJson only), unit tested on the host.
+#pragma once
+#include <ArduinoJson.h>
+
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+#define CFG_VERSION 1
+#define CFG_MAX_NODES 3
+#define CFG_MAX_PAIRS 4
+#define CFG_MAX_WALLETS 10
+#define CFG_SECRET_MASK "********"
+
+struct CfgError {
+  std::string path;
+  std::string msg;
+};
+
+struct NodeUrl {
+  bool tls = false;
+  std::string host;
+  uint16_t port = 0;
+  std::string path = "/";
+};
+
+enum class PriceSource { Auto, Book, Amm };
+
+struct NodeCfg {
+  std::string url;
+  bool insecure = false;
+};
+
+struct PairCfg {
+  std::string label, currency, issuer, symbol;
+  int decimals = 4;
+};
+
+struct Config {
+  std::string wifiSsid, wifiPass;
+  std::string name, adminPass;
+  std::vector<NodeCfg> nodes;
+  std::vector<PairCfg> pairs;
+  PriceSource priceSource = PriceSource::Auto;
+  int rotateS = 0;
+  int minRefreshS = 4;
+  std::vector<std::string> views;
+  std::vector<std::string> wallets;
+  float alertPct = 2.0f;
+  int alertWindowMin = 5;
+  int alertFlashS = 3;
+  int brightness = 255;
+  bool flip = true;
+  bool shift = true;
+  std::string tz = "UTC0";
+  bool nightOn = false;
+  std::string nightStart = "22:00", nightEnd = "07:00";
+  int nightBrightness = 16;
+};
+
+// Writes the default config into d.
+void cfgDefaults(JsonDocument &d);
+
+// Merges incoming JSON into stored per the merge rules, drops unknown keys,
+// normalizes currency codes and validates. On success writes the result to out
+// and returns true; on failure fills errs and leaves out untouched.
+bool cfgMerge(JsonVariantConst stored, JsonVariantConst incoming, JsonDocument &out, std::vector<CfgError> &errs);
+
+// Validates (and normalizes currency codes in) a full config document.
+bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs);
+
+// Replaces set secrets with "********" and keeps empty ones as "".
+void cfgMask(JsonDocument &d);
+
+// True when Wi-Fi, device name or nodes differ (these need a reboot).
+bool cfgNeedsReboot(JsonVariantConst before, JsonVariantConst after);
+
+// Parses ws:// or wss://host[:port][/path]. Host is a name or IPv4.
+bool parseNodeUrl(const std::string &url, NodeUrl &out);
+
+// True for a private IPv4 (10/8, 172.16/12, 192.168/16), a .local name or a single-label name.
+bool isLocalHost(const std::string &host);
+
+// Fills a typed Config from a validated document.
+void cfgToStruct(JsonVariantConst d, Config &c);
+
+// Serializes errors as [{"path":"...","msg":"..."}].
+std::string cfgErrorsJson(const std::vector<CfgError> &errs);
