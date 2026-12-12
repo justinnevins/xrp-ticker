@@ -15,22 +15,25 @@ static const char *kDefaults = R"JSON({
   ],
   "pairs": [
     { "label": "XRP/USD", "currency": "USD",
-      "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4 }
+      "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4,
+      "above": 0, "below": 0 }
   ],
   "price_source": "auto",
   "rotate_s": 0,
   "min_refresh_s": 4,
   "views": ["ticker", "chart", "portfolio", "network"],
   "wallets": [],
-  "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3 },
+  "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
+  "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
   "display": {
-    "brightness": 255, "flip": true, "shift": true, "tz": "UTC0",
+    "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
   }
 })JSON";
 
 static const char *kViewNames[] = {"ticker", "chart", "portfolio", "network"};
 
+static const char *M_TIMEOUT = "Close after must be 0 (wait for PRG) to 3600 seconds";
 static const char *M_NODE = "Node must look like ws://host:port/ or wss://host:port/";
 static const char *M_WS_LOCAL = "Unencrypted ws:// is only allowed for nodes on your local network";
 
@@ -58,10 +61,12 @@ static void sanitizeArray(const char *key, JsonVariantConst src, JsonVariant dst
       if (item["insecure"].isNull()) o["insecure"] = false;
     } else if (strcmp(key, "pairs") == 0 && item.is<JsonObjectConst>()) {
       JsonObject o = out.add<JsonObject>();
-      for (const char *k : {"label", "currency", "issuer", "symbol", "decimals"})
+      for (const char *k : {"label", "currency", "issuer", "symbol", "decimals", "above", "below"})
         if (!item[k].isNull()) o[k] = item[k];
       if (o["symbol"].isNull()) o["symbol"] = "";
       if (o["decimals"].isNull()) o["decimals"] = 4;
+      if (o["above"].isNull()) o["above"] = 0;
+      if (o["below"].isNull()) o["below"] = 0;
     } else {
       out.add(item);
     }
@@ -203,6 +208,16 @@ bool isLocalHost(const std::string &host) {
   return !h.empty() && h.find('.') == std::string::npos;
 }
 
+static const char *M_LEVEL = "Level must be 0 (off) or a positive price";
+
+static bool isNumber(JsonVariantConst v) { return v.is<double>() || v.is<long>(); }
+
+static bool isLevel(JsonVariantConst v) {
+  if (!isNumber(v)) return false;
+  double d = v.as<double>();
+  return std::isfinite(d) && d >= 0 && d < 1e12;
+}
+
 static bool isHHMM(JsonVariantConst v) {
   if (!v.is<const char *>()) return false;
   const char *s = v.as<const char *>();
@@ -293,6 +308,13 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
         err(p + ".issuer", "Issuer is not a valid XRPL address");
       if (!strLenIn(pr["symbol"], 0, 4, true)) err(p + ".symbol", "Symbol must be 4 characters or fewer");
       if (!isIntIn(pr["decimals"], 0, 8)) err(p + ".decimals", "Decimals must be 0-8");
+      bool aOk = isLevel(pr["above"]), bOk = isLevel(pr["below"]);
+      if (!aOk) err(p + ".above", M_LEVEL);
+      if (!bOk) err(p + ".below", M_LEVEL);
+      if (aOk && bOk) {
+        double a = pr["above"].as<double>(), b = pr["below"].as<double>();
+        if (a > 0 && b > 0 && b >= a) err(p + ".below", "Below must be lower than above");
+      }
     }
   }
 
@@ -340,11 +362,25 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
   }
   if (!isIntIn(d["alerts"]["window_min"], 1, 60)) err("alerts.window_min", "Window must be 1-60 minutes");
   if (!isIntIn(d["alerts"]["flash_s"], 1, 30)) err("alerts.flash_s", "Flash must be 1-30 seconds");
+  if (!isIntIn(d["alerts"]["timeout_s"], 0, 3600)) err("alerts.timeout_s", M_TIMEOUT);
+  if (!d["alerts"]["led"].is<bool>()) err("alerts.led", "Must be on or off");
+
+  {
+    JsonVariant a = d["payments"]["address"];
+    if (!a.is<const char *>() || (strlen(a.as<const char *>()) > 0 && !currency::isValidAddress(a.as<const char *>())))
+      err("payments.address", "Address is not a valid XRPL address");
+    JsonVariantConst m = d["payments"]["min_xrp"];
+    double mv = isNumber(m) ? m.as<double>() : -1;
+    if (!(mv >= 0 && mv <= 1e9)) err("payments.min_xrp", "Minimum must be 0 or more XRP");
+  }
+  if (!isIntIn(d["payments"]["timeout_s"], 0, 3600)) err("payments.timeout_s", M_TIMEOUT);
+  if (!d["payments"]["led"].is<bool>()) err("payments.led", "Must be on or off");
 
   if (!isIntIn(d["display"]["brightness"], 1, 255)) err("display.brightness", "Brightness must be 1-255");
   if (!d["display"]["flip"].is<bool>()) err("display.flip", "Must be on or off");
   if (!d["display"]["shift"].is<bool>()) err("display.shift", "Must be on or off");
   if (!isPosixTz(d["display"]["tz"])) err("display.tz", "Time zone is not valid");
+  if (!d["display"]["sparkline"].is<bool>()) err("display.sparkline", "Must be on or off");
   if (!d["display"]["night"]["on"].is<bool>()) err("display.night.on", "Must be on or off");
   if (!isHHMM(d["display"]["night"]["start"])) err("display.night.start", "Use HH:MM");
   if (!isHHMM(d["display"]["night"]["end"])) err("display.night.end", "Use HH:MM");
@@ -389,6 +425,8 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
     pc.issuer = p["issuer"] | "";
     pc.symbol = p["symbol"] | "";
     pc.decimals = p["decimals"] | 4;
+    pc.above = p["above"] | 0.0;
+    pc.below = p["below"] | 0.0;
     c.pairs.push_back(pc);
   }
   const char *ps = d["price_source"] | "auto";
@@ -402,6 +440,13 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
   c.alertPct = d["alerts"]["pct"] | 2.0f;
   c.alertWindowMin = d["alerts"]["window_min"] | 5;
   c.alertFlashS = d["alerts"]["flash_s"] | 3;
+  c.alertTimeoutS = d["alerts"]["timeout_s"] | 0;
+  c.alertLed = d["alerts"]["led"] | true;
+  c.payAddress = d["payments"]["address"] | "";
+  c.payMinXrp = d["payments"]["min_xrp"] | 0.1;
+  c.payTimeoutS = d["payments"]["timeout_s"] | 0;
+  c.payLed = d["payments"]["led"] | true;
+  c.sparkline = d["display"]["sparkline"] | true;
   c.brightness = d["display"]["brightness"] | 255;
   c.flip = d["display"]["flip"] | true;
   c.shift = d["display"]["shift"] | true;

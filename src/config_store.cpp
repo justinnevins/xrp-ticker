@@ -21,9 +21,12 @@ bool configLoad(JsonDocument &d) {
   if (stored.length() > 0) {
     JsonDocument tmp;
     if (deserializeJson(tmp, stored) == DeserializationError::Ok && tmp.is<JsonObject>()) {
+      // Merge over the defaults so a config saved by older firmware gains new keys
+      // (with their defaults) instead of failing validation and being reset.
       std::vector<CfgError> errs;
-      if (cfgValidate(tmp, errs)) {
-        d = tmp;
+      JsonDocument merged;
+      if (cfgMerge(JsonVariantConst(), tmp.as<JsonVariantConst>(), merged, errs)) {
+        d = merged;
         return true;
       }
     }
@@ -56,6 +59,17 @@ static String subtree(const JsonDocument &d, const char *key) {
   return s;
 }
 
+static String pairsIdentity(const JsonDocument &d) {
+  String s;
+  for (JsonVariantConst p : d["pairs"].as<JsonArrayConst>()) {
+    s += (const char *)(p["currency"] | "");
+    s += "/";
+    s += (const char *)(p["issuer"] | "");
+    s += ";";
+  }
+  return s;
+}
+
 ApplyResult configApply(JsonVariantConst incoming) {
   ApplyResult r;
   bool liveChange = false;
@@ -73,10 +87,14 @@ ApplyResult configApply(JsonVariantConst incoming) {
     }
     r.reboot = cfgNeedsReboot(g_cfgDoc.as<JsonVariantConst>(), merged.as<JsonVariantConst>());
 
-    bool pairsChanged = subtree(g_cfgDoc, "pairs") != subtree(merged, "pairs");
-    liveChange = pairsChanged || subtree(g_cfgDoc, "price_source") != subtree(merged, "price_source") ||
+    // Price history is reset only when the set of markets changes, not when a label,
+    // symbol or alert level is edited.
+    bool pairsChanged = pairsIdentity(g_cfgDoc) != pairsIdentity(merged);
+    liveChange = subtree(g_cfgDoc, "pairs") != subtree(merged, "pairs") ||
+                 subtree(g_cfgDoc, "price_source") != subtree(merged, "price_source") ||
                  subtree(g_cfgDoc, "wallets") != subtree(merged, "wallets") ||
-                 subtree(g_cfgDoc, "alerts") != subtree(merged, "alerts");
+                 subtree(g_cfgDoc, "alerts") != subtree(merged, "alerts") ||
+                 subtree(g_cfgDoc, "payments") != subtree(merged, "payments");
 
     g_cfgDoc = merged;
     cfgToStruct(g_cfgDoc.as<JsonVariantConst>(), g_cfg);

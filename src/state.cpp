@@ -158,6 +158,15 @@ String stateJson() {
     disp["brightness"] = s.brightness;
 
     d["alert"] = s.inverted;
+    if (s.overlayOn) {
+      JsonObject ov = d["overlay"].to<JsonObject>();
+      ov["title"] = s.overlayTitle;
+      ov["big"] = s.overlayBig;
+      ov["sub"] = s.overlaySub;
+      ov["queued"] = s.overlayQueued;
+    } else {
+      d["overlay"] = nullptr;
+    }
     d["uptime_s"] = (uint32_t)(esp_timer_get_time() / 1000000LL);
     d["heap"] = (uint32_t)ESP.getFreeHeap();
     d["reset_reason"] = resetReasonName();

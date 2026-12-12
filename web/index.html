@@ -77,7 +77,7 @@ dialog::backdrop{background:#000a}
 <div id="bn"></div>
 <section class="mirror">
 <canvas id="oled" width="128" height="64" role="img" aria-label="Ticker display mirror"></canvas>
-<div class="btns"><button id="nv">Next view</button><button id="np">Next pair</button></div>
+<div class="btns"><button id="nv">Next view</button><button id="np">Next pair</button><button id="dz" class="p" hidden>Close alert</button></div>
 <small id="info"></small>
 </section>
 <nav id="tabs" aria-label="Settings"></nav>
@@ -118,10 +118,11 @@ function nodeResult(r){
   return "OK "+r.ms+" ms - "+r.server_state+" - ledger "+r.ledger;
 }
 function errTab(p){
+  if(/^pairs\[\d+\]\.(above|below)/.test(p)||/^(alerts|payments)/.test(p))return "alerts";
   if(/^(pairs|price_source|rotate_s|min_refresh_s)/.test(p))return "pairs";
   if(/^nodes/.test(p))return "node";
   if(/^wallets/.test(p))return "wallets";
-  if(/^(alerts|display|views)/.test(p))return "display";
+  if(/^(display|views)/.test(p))return "display";
   if(/^(wifi|device)/.test(p))return "wifi";
   return "";
 }
@@ -138,7 +139,7 @@ var PRESETS=[
 var NODES=["wss://xrplcluster.com:443/","wss://s1.ripple.com:443/","wss://s2.ripple.com:443/"];
 var TZ=[["UTC","UTC0"],["US Eastern","EST5EDT,M3.2.0,M11.1.0"],["US Central","CST6CDT,M3.2.0,M11.1.0"],["US Mountain","MST7MDT,M3.2.0,M11.1.0"],["US Arizona","MST7"],["US Pacific","PST8PDT,M3.2.0,M11.1.0"],["US Alaska","AKST9AKDT,M3.2.0,M11.1.0"],["US Hawaii","HST10"],["UK","GMT0BST,M3.5.0/1,M10.5.0"],["Central Europe","CET-1CEST,M3.5.0,M10.5.0/3"],["Eastern Europe","EET-2EEST,M3.5.0/3,M10.5.0/4"],["India","IST-5:30"],["Singapore","<+08>-8"],["Japan","JST-9"],["Sydney","AEST-10AEDT,M10.1.0,M4.1.0/3"],["Auckland","NZST-12NZDT,M9.5.0,M4.1.0/3"]];
 var VIEWS={ticker:"Ticker",chart:"Chart",portfolio:"Portfolio",network:"Network"};
-var TABS=[["pairs","Pairs"],["node","Node"],["wallets","Wallets"],["display","Display"],["wifi","Wi-Fi"],["system","System"]];
+var TABS=[["pairs","Pairs"],["alerts","Alerts"],["node","Node"],["wallets","Wallets"],["display","Display"],["wifi","Wi-Fi"],["system","System"]];
 var IC={up:"M6 15l6-6 6 6",down:"M6 9l6 6 6-6",plus:"M12 5v14M5 12h14",scan:"M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",dl:"M12 4v11m-5-5l5 5 5-5M5 20h14"};
 var cfg=null,orig="",errs={},nui=[],vord=[],tzc=false,st=null,fails=0,pass=sessionStorage.getItem("p")||"",askP=null,saving=false,reloadOn=false,tabNow="",wasUp=false;
 var $=function(s){return document.querySelector(s)};
@@ -230,6 +231,7 @@ function head(){
     $("#nm").textContent=st.name;$("#fw").textContent="v"+st.fw;document.title=st.name;
     $("#info").textContent=(st.pair?st.pair.label+" "+(st.pair.mid==null?"-":st.pair.mid)+" - ":"")+(st.node&&st.node.connected?"Ledger "+st.node.ledger:"Node offline");
     if(st.mode==="setup"&&!location.hash&&!st.__r){st.__r=1;location.hash="#wifi"}
+    $("#dz").hidden=!st.overlay;
   }
   var b=$("#bn"),m=fails>=3?"Lost contact with the ticker. Retrying...":st&&st.mode==="setup"?"Connect your ticker to Wi-Fi to finish setup.":"";
   if(b.textContent!==m){b.textContent="";if(m)b.append(h("div",{"class":"banner"+(fails>=3?"":" info"),role:"alert"},m))}
@@ -237,6 +239,7 @@ function head(){
 }
 $("#nv").onclick=function(){act("next-view")};
 $("#np").onclick=function(){act("next-pair")};
+$("#dz").onclick=function(){act("dismiss")};
 async function act(a){
   try{var r=await api("/api/action",{"do":a});if(!r.ok)throw new Error(errMsg(await r.json().catch(function(){return{}})));tick()}catch(e){toast(e.message||"Request failed","bad")}
 }
@@ -286,7 +289,7 @@ function pairsTab(){
   m.append(g);return m;
 }
 function addPair(i){
-  var p=i===""?{label:"",currency:"",issuer:"",symbol:"",decimals:4}:Object.assign({},PRESETS[i]);
+  var p=i===""?{label:"",currency:"",issuer:"",symbol:"",decimals:4,above:0,below:0}:Object.assign({above:0,below:0},PRESETS[i]);
   delete p.n;cfg.pairs.push(p);ch();render();
 }
 function pairCard(p,i){
@@ -364,6 +367,39 @@ function walletsTab(){
   if(cfg.wallets.length<10)m.append(B("Add wallet","",function(){cfg.wallets.push("");ch();render()},"plus"));
   return m;
 }
+var CLOSE=[[0,"When I press PRG"],[10,"After 10 seconds"],[30,"After 30 seconds"],[60,"After 1 minute"],[300,"After 5 minutes"],[900,"After 15 minutes"]];
+function closeSel(o,path){
+  var opts=CLOSE.slice();if(!opts.some(function(c){return c[0]===o.timeout_s}))opts.push([o.timeout_s,"After "+o.timeout_s+" seconds"]);
+  return F("Close the alert",path,h("select",{onchange:function(){o.timeout_s=+this.value;ch(this)}},opts.map(function(c){return h("option",{value:c[0],selected:c[0]===o.timeout_s},c[0]?c[1]+" (or PRG)":c[1])})));
+}
+function alertsTab(){
+  var m=h("div"),pa=cfg.payments,al=cfg.alerts;
+  function tb(what,lab){
+    var r=h("span",{"class":"muted",role:"status"}),b=B(lab,"",async function(){
+      if(dirty()){r.textContent="Save changes first, then test.";return}
+      r.textContent="";await act(what);r.textContent="Shown on the ticker. Press PRG or Close alert to clear it.";
+    });return h("div",{"class":"acts"},b,r);
+  }
+  m.append(h("div",{"class":"card"},h("h2",null,"Payment received"),
+    h("p",{"class":"muted"},"The ticker flashes the amount when this address receives XRP, or a token from one of your pairs."),
+    F("Watch address (empty = off)","payments.address",I(pa,"address",{spellcheck:"false",placeholder:"r..."})),
+    h("div",{"class":"g"},F("Ignore XRP payments under","payments.min_xrp",I(pa,"min_xrp",{type:"number",step:"0.000001",min:0,inputmode:"decimal"},1),"Filters out spam dust payments."),
+      closeSel(pa,"payments.timeout_s")),
+    C(pa,"led","Blink the LED"),tb("test-payment","Show test payment")));
+  var lv=h("div",{"class":"card"},h("h2",null,"Price levels"),h("p",{"class":"muted"},"Alert once when the price crosses a level. Leave 0 for off."));
+  cfg.pairs.forEach(function(p,i){
+    var pp="pairs["+i+"].";
+    lv.append(h("div",{"class":"g"},F((p.label||"Pair "+(i+1))+": above",pp+"above",I(p,"above",{type:"number",step:"any",min:0,inputmode:"decimal"},1)),
+      F((p.label||"Pair "+(i+1))+": below",pp+"below",I(p,"below",{type:"number",step:"any",min:0,inputmode:"decimal"},1))));
+  });
+  lv.append(h("div",{"class":"g"},closeSel(al,"alerts.timeout_s")),C(al,"led","Blink the LED"),tb("test-price","Show test price alert"));
+  m.append(lv);
+  m.append(h("div",{"class":"card"},h("h2",null,"Big moves"),h("p",{"class":"muted"},"Inverts the screen briefly when the price moves fast."),h("div",{"class":"g"},
+    F("Alert at % move (0 = off)","alerts.pct",I(cfg.alerts,"pct",{type:"number",step:"0.1",min:0,max:50,inputmode:"decimal"},1)),
+    F("Window (minutes)","alerts.window_min",I(cfg.alerts,"window_min",{type:"number",min:1,max:60},1)),
+    F("Flash (seconds)","alerts.flash_s",I(cfg.alerts,"flash_s",{type:"number",min:1,max:30},1)))));
+  return m;
+}
 function displayTab(){
   var d=cfg.display,n=d.night,m=h("div"),bv=h("output",null,d.brightness);
   var br=I(d,"brightness",{type:"range",min:1,max:255},1);br.addEventListener("input",function(){bv.textContent=d.brightness});
@@ -383,13 +419,9 @@ function displayTab(){
   }},TZ.map(function(t){return h("option",{value:t[1],selected:!tzc&&d.tz===t[1]},t[0])}).concat([h("option",{value:"",selected:tzc},"Custom")]));
   var tzt=I(d,"tz",{"aria-label":"Custom time zone",placeholder:"e.g. CET-1CEST,M3.5.0,M10.5.0/3",spellcheck:"false"});tzt.hidden=!tzc;
   m.append(h("div",{"class":"card"},h("h2",null,"Screen"),
-    F("Brightness","display.brightness",h("span",null,br," ",bv)),C(d,"flip","Flip screen 180 degrees"),C(d,"shift","Pixel shift (reduces burn-in)"),
+    F("Brightness","display.brightness",h("span",null,br," ",bv)),C(d,"flip","Flip screen 180 degrees"),C(d,"shift","Pixel shift (reduces burn-in)"),C(d,"sparkline","24h sparkline under the price"),
     F("Time zone","display.tz",h("span",null,tzs,tzt))));
   m.append(h("div",{"class":"card"},h("h2",null,"Views"),vl,h("div",{"class":"err","data-p":"views",role:"alert"},errs.views||"")));
-  m.append(h("div",{"class":"card"},h("h2",null,"Price alerts"),h("div",{"class":"g"},
-    F("Alert at % move (0 = off)","alerts.pct",I(cfg.alerts,"pct",{type:"number",step:"0.1",min:0,max:50,inputmode:"decimal"},1)),
-    F("Window (minutes)","alerts.window_min",I(cfg.alerts,"window_min",{type:"number",min:1,max:60},1)),
-    F("Flash (seconds)","alerts.flash_s",I(cfg.alerts,"flash_s",{type:"number",min:1,max:30},1)))));
   m.append(h("div",{"class":"card"},h("h2",null,"Night mode"),C(n,"on","Dim the screen at night"),h("div",{"class":"g"},
     F("Start","display.night.start",I(n,"start",{type:"time"})),F("End","display.night.end",I(n,"end",{type:"time"})),
     F("Night brightness","display.night.brightness",I(n,"brightness",{type:"number",min:1,max:255},1)))));
@@ -465,7 +497,7 @@ function systemTab(){
   m.append(h("details",{"class":"card"},h("summary",null,"State"),pr));
   return m;
 }
-var TABF={pairs:pairsTab,node:nodesTab,wallets:walletsTab,display:displayTab,wifi:wifiTab,system:systemTab};
+var TABF={pairs:pairsTab,alerts:alertsTab,node:nodesTab,wallets:walletsTab,display:displayTab,wifi:wifiTab,system:systemTab};
 function tabId(){var t=location.hash.slice(1);return TABF[t]?t:"pairs"}
 function render(){
   tabNow=tabId();

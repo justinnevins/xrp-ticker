@@ -28,6 +28,9 @@ static SSD1306Wire display(OLED_I2C_ADDR, PIN_OLED_SDA, PIN_OLED_SCL, GEOMETRY_1
 static const uint32_t kRenderMs = 200;
 static const uint32_t kShiftMs = 5UL * 60UL * 1000UL;
 static const int kChartPoints = 128;
+static const int kSparkW = 64;          // sparkline width on the ticker view (px)
+static const uint32_t kAlertFlashMs = 500;
+static const int kAlertQueue = 4;
 
 // Small mutex for the toast, hold overlay and frame snapshot (never held across I2C).
 static SemaphoreHandle_t gMu = nullptr;
@@ -36,6 +39,17 @@ static uint32_t gToastUntil = 0;
 static float gHold = -1;
 static uint8_t gSnap[1024];
 static bool gSplashShown = false;
+
+// Alert overlay queue (guarded by gMu).
+struct AlertMsg {
+  String title, big, sub;
+  uint32_t timeoutS = 0;
+  bool led = false;
+  uint32_t shownAt = 0;  // millis() when first drawn, 0 = not yet
+};
+static AlertMsg gAlerts[kAlertQueue];
+static int gAlertN = 0;
+static bool gLedOn = false;
 
 // Touched only from the render path (displayLoop caller).
 static uint32_t gLastRender = 0;
@@ -114,6 +128,7 @@ struct Frame {
   bool noOffers = false;
   float chart[kChartPoints];
   int chartN = 0;
+  bool spark = false;  // sparkline on the ticker view
 };
 
 static bool viewInList(const String &v) {
@@ -183,6 +198,9 @@ static void collect(Frame &f) {
       int first = cnt - n;
       for (int i = 0; i < n; i++) f.chart[i] = p.hist.chartAt(first + i);
       f.chartN = n;
+    } else if (f.view == "ticker" && g_cfg.sparkline) {
+      f.spark = true;
+      f.chartN = price::sparkline(p.hist, f.chart, kSparkW);
     }
   }
 }
@@ -202,6 +220,27 @@ static void drawHeader(const Frame &f, const String &left, bool wifiUp) {
 }
 
 static void drawCentered(int y, const String &s) { text(64, y, ArialMT_Plain_10, TEXT_ALIGN_CENTER, s); }
+
+// Line through f.chart[0..chartN) scaled to the box (x, y, w, h).
+static void drawSpark(const Frame &f, int x, int y, int w, int h) {
+  float lo = f.chart[0], hi = f.chart[0];
+  for (int i = 1; i < f.chartN; i++) {
+    if (f.chart[i] < lo) lo = f.chart[i];
+    if (f.chart[i] > hi) hi = f.chart[i];
+  }
+  auto yOf = [&](float v) -> int {
+    if (hi <= lo) return y + h / 2;
+    return y + h - 1 - (int)lroundf((v - lo) / (hi - lo) * (float)(h - 1));
+  };
+  auto xOf = [&](int i) -> int { return x + (int)lroundf((float)i * (float)(w - 1) / (float)(f.chartN - 1)); };
+  int px = xOf(0), py = yOf(f.chart[0]);
+  for (int i = 1; i < f.chartN; i++) {
+    int nx = xOf(i), ny = yOf(f.chart[i]);
+    display.drawLine(px, py, nx, ny);
+    px = nx;
+    py = ny;
+  }
+}
 
 static void drawTicker(const Frame &f, bool wifiUp) {
   drawHeader(f, f.label, wifiUp);
@@ -227,7 +266,13 @@ static void drawTicker(const Frame &f, bool wifiUp) {
     snprintf(b, sizeof(b), "%c %.2f%%", f.pct > 0 ? '^' : 'v', fabs(f.pct));
     ch = b;
   }
-  drawCentered(41, ch);
+  if (f.spark && f.chartN >= 2) {
+    // 24h sparkline on the left of the change row, change on the right.
+    drawSpark(f, 0, 43, kSparkW, 9);
+    text(127, 41, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, ch);
+  } else {
+    drawCentered(41, ch);
+  }
 
   // Same bottom row for every pair: bid and ask from the order book. The AMM
   // price is shown only when the book has neither side.
@@ -364,6 +409,57 @@ static void drawBox(int x, int y, int w, int h) {
   display.drawRect(x, y, w, h);
 }
 
+// Takes the alert to show now (dropping any that timed out). Returns false when none.
+static bool currentAlert(AlertMsg &out, int &queued) {
+  uint32_t now = millis();
+  muLock();
+  while (gAlertN > 0) {
+    AlertMsg &a = gAlerts[0];
+    if (a.shownAt == 0) a.shownAt = now ? now : 1;
+    if (a.timeoutS > 0 && now - a.shownAt >= a.timeoutS * 1000UL) {
+      for (int i = 1; i < gAlertN; i++) gAlerts[i - 1] = gAlerts[i];
+      gAlertN--;
+      gAlerts[gAlertN] = AlertMsg();
+      continue;
+    }
+    break;
+  }
+  bool have = gAlertN > 0;
+  if (have) {
+    out = gAlerts[0];
+    queued = gAlertN - 1;
+  }
+  muUnlock();
+  return have;
+}
+
+// Full-screen bold alert. Flashes by swapping white-on-black and black-on-white.
+static void drawAlert(const AlertMsg &a, bool inv, int queued) {
+  if (inv) {
+    display.setColor(WHITE);
+    display.fillRect(0, 0, 128, 64);
+    display.setColor(BLACK);
+  } else {
+    display.setColor(WHITE);
+    display.drawRect(0, 0, 128, 64);
+  }
+  text(64, 1, ArialMT_Plain_10, TEXT_ALIGN_CENTER, a.title);
+  const uint8_t *font = fitFont(a.big, 122);
+  int y = font == ArialMT_Plain_24 ? 13 : font == ArialMT_Plain_16 ? 17 : 20;
+  text(64, y, font, TEXT_ALIGN_CENTER, a.big);
+  text(65, y, font, TEXT_ALIGN_CENTER, a.big);  // second pass 1 px right = bold
+  if (a.sub.length()) text(64, 39, ArialMT_Plain_10, TEXT_ALIGN_CENTER, a.sub);
+  String foot = queued > 0 ? "PRG: next (" + String(queued) + " more)" : String("Press PRG to close");
+  text(64, 51, ArialMT_Plain_10, TEXT_ALIGN_CENTER, foot);
+  display.setColor(WHITE);
+}
+
+static void setLed(bool on) {
+  if (on == gLedOn) return;
+  gLedOn = on;
+  digitalWrite(PIN_LED, on ? HIGH : LOW);
+}
+
 static void drawOverlays() {
   String toast;
   uint32_t until;
@@ -444,6 +540,8 @@ static int effectiveBrightness() {
 
 void displayBegin() {
   if (!gMu) gMu = xSemaphoreCreateMutex();
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, LOW);
   pinMode(PIN_VEXT, OUTPUT);
   digitalWrite(PIN_VEXT, LOW);
   delay(100);
@@ -504,6 +602,11 @@ void displayLoop() {
   }
 
   // View validity, rotation, alerts (state lock only, no I2C).
+  AlertMsg alert;
+  int alertQueued = 0;
+  bool alertOn = currentAlert(alert, alertQueued);
+  bool alertInv = alertOn && (((millis() - alert.shownAt) / kAlertFlashMs) % 2 == 0);
+
   String pendingToast;
   bool wantInvert = false;
   {
@@ -533,8 +636,17 @@ void displayLoop() {
       }
     }
     gLastShown = idx;
+    if (alertOn) wantInvert = false;  // the overlay does its own flashing
     g_state.inverted = wantInvert;
+    g_state.overlayOn = alertOn;
+    g_state.overlayQueued = alertOn ? alertQueued : 0;
+    if (alertOn) {
+      g_state.overlayTitle = alert.title;
+      g_state.overlayBig = alert.big;
+      g_state.overlaySub = alert.sub;
+    }
   }
+  setLed(alertOn && alert.led && alertInv);
   if (pendingToast.length()) displayToast(pendingToast);
   if (wantInvert != gInverted) {
     if (wantInvert)
@@ -552,6 +664,8 @@ void displayLoop() {
   display.setColor(WHITE);
   if (f.mode == Mode::Setup) {
     drawSetup(f);
+  } else if (alertOn) {
+    drawAlert(alert, alertInv, alertQueued);
   } else if (f.view == "chart") {
     drawChart(f, wifiUp);
   } else if (f.view == "portfolio") {
@@ -624,5 +738,39 @@ void displaySetupHold(float progress) {
 void displayFrame(uint8_t out[1024]) {
   muLock();
   memcpy(out, gSnap, sizeof(gSnap));
+  muUnlock();
+}
+
+void displayAlert(const String &title, const String &big, const String &sub, uint32_t timeoutS, bool led) {
+  muLock();
+  if (gAlertN >= kAlertQueue) {
+    // Full: drop the oldest waiting one (keep the one on screen).
+    for (int i = 2; i < gAlertN; i++) gAlerts[i - 1] = gAlerts[i];
+    gAlertN--;
+  }
+  AlertMsg &a = gAlerts[gAlertN++];
+  a = AlertMsg();
+  a.title = title;
+  a.big = big;
+  a.sub = sub;
+  a.timeoutS = timeoutS;
+  a.led = led;
+  muUnlock();
+}
+
+bool displayAlertActive() {
+  muLock();
+  bool on = gAlertN > 0;
+  muUnlock();
+  return on;
+}
+
+void displayAlertDismiss() {
+  muLock();
+  if (gAlertN > 0) {
+    for (int i = 1; i < gAlertN; i++) gAlerts[i - 1] = gAlerts[i];
+    gAlertN--;
+    gAlerts[gAlertN] = AlertMsg();
+  }
   muUnlock();
 }

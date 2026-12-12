@@ -14,6 +14,7 @@
 #include "currency.h"
 #include "display_ui.h"
 #include "jobs.h"
+#include "notify.h"
 #include "net.h"
 #include "state.h"
 #include "web_index_gz.h"
@@ -274,6 +275,12 @@ void handleAction() {
     netEnterSetup(true);
   } else if (act == "exit-setup") {
     if (netInSetup()) netExitSetup();
+  } else if (act == "dismiss") {
+    displayAlertDismiss();
+  } else if (act == "test-payment") {
+    notifyTest("payment");
+  } else if (act == "test-price") {
+    notifyTest("price");
   } else if (act == "factory-reset") {
     configErase();
     scheduleReboot(1500);

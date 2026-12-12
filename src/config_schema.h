@@ -35,6 +35,7 @@ struct NodeCfg {
 struct PairCfg {
   std::string label, currency, issuer, symbol;
   int decimals = 4;
+  double above = 0, below = 0;  // price level alerts in quote units, 0 = off
 };
 
 struct Config {
@@ -50,6 +51,13 @@ struct Config {
   float alertPct = 2.0f;
   int alertWindowMin = 5;
   int alertFlashS = 3;
+  int alertTimeoutS = 0;  // price level overlay: 0 = until PRG
+  bool alertLed = true;
+  std::string payAddress;  // "" = payment alerts off
+  double payMinXrp = 0.1;
+  int payTimeoutS = 0;     // 0 = until PRG
+  bool payLed = true;
+  bool sparkline = true;
   int brightness = 255;
   bool flip = true;
   bool shift = true;
