@@ -31,3 +31,16 @@ jobs:
           echo "== preflight"; curl -sS -m 15 -i -X OPTIONS https://xrpl.carbonvibe.com:5006/ -H 'Origin: https://dexrp.me' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' | head -20 || true
           echo "== POST with origin"; curl -sS -m 15 -i https://xrpl.carbonvibe.com:5006/ -H 'Origin: https://dexrp.me' -H 'content-type: application/json' -d '{"method":"server_info"}' | head -12 || true
           echo "== wss upgrade on 5006"; curl -sS -m 15 -i --http1.1 https://xrpl.carbonvibe.com:5006/ -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://dexrp.me' | head -10 || true
+      - name: xrpl.js wss test (same library as dexrp.me)
+        run: |
+          mkdir -p /tmp/x && cd /tmp/x && npm init -y >/dev/null && npm i xrpl@4 --silent >/dev/null 2>&1
+          cat > t.mjs <<'JS'
+          import { Client } from 'xrpl';
+          for (const u of ['wss://xrpl.carbonvibe.com:5006','wss://xrpl.carbonvibe.com:6006','wss://xrpl.carbonvibe.com']) {
+            const c = new Client(u, { connectionTimeout: 10000 });
+            try { await c.connect(); const r = await c.request({command:'server_info'}); console.log(u, 'OK', r.result.info.server_state, r.result.info.validated_ledger?.seq); await c.disconnect(); }
+            catch (e) { console.log(u, 'FAIL', e.name, e.message); try { await c.disconnect(); } catch {} }
+          }
+          process.exit(0);
+          JS
+          node t.mjs
