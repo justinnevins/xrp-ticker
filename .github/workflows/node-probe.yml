@@ -1,0 +1,28 @@
+name: node-probe
+on:
+  push:
+    branches: [claude/project-thread-03imu7]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: DNS
+        run: |
+          dig +short xrpl.carbonvibe.com A @1.1.1.1
+          dig +short xrpl.carbonvibe.com A @8.8.8.8
+          dig +short xrpl.carbonvibe.com AAAA @1.1.1.1
+          dig +short carbonvibe.com NS @1.1.1.1
+          dig xrpl.carbonvibe.com A @1.1.1.1 | grep -A3 'ANSWER SECTION' || true
+      - name: TCP
+        run: |
+          for p in 5006 6006 51235 443 80; do timeout 8 bash -c "</dev/tcp/xrpl.carbonvibe.com/$p" && echo "port $p OPEN" || echo "port $p CLOSED/FILTERED"; done
+      - name: TLS
+        run: |
+          for p in 5006 6006; do echo "== $p"; timeout 10 openssl s_client -connect xrpl.carbonvibe.com:$p -servername xrpl.carbonvibe.com </dev/null 2>&1 | grep -E 'subject=|issuer=|NotAfter|Verify return|errno|refused' | head; done
+      - name: JSON-RPC 5006
+        run: |
+          curl -sS -m 15 https://xrpl.carbonvibe.com:5006/ -d '{"method":"server_info"}' -H 'content-type: application/json' | head -c 600 || true; echo
+          curl -sSk -m 15 https://xrpl.carbonvibe.com:5006/ -d '{"method":"server_info"}' -H 'content-type: application/json' | head -c 300 || true; echo
+          curl -sS -m 15 http://xrpl.carbonvibe.com:5006/ -d '{"method":"server_info"}' | head -c 300 || true; echo
+      - name: peer 51235 crawl
+        run: curl -sSk -m 15 https://xrpl.carbonvibe.com:51235/crawl | head -c 300 || true
