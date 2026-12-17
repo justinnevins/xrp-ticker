@@ -9,7 +9,7 @@ You only need this to change the firmware. To just use the ticker, use the [inst
 - [PlatformIO](https://platformio.org/) (VS Code extension or command line)
 - Python 3.10 or newer, for the helper scripts
 
-The project pins its tools in `platformio.ini`: the pioarduino platform 55.03.39 (Arduino-ESP32 3.3.9), and exact versions of ArduinoJson, WebSockets, the SSD1306 driver and the QR code library. The first build downloads large toolchains and takes a few minutes.
+The project pins its tools in `platformio.ini`: the pioarduino platform 55.03.39 (Arduino-ESP32 3.3.9), and exact versions of ArduinoJson, WebSockets and the SSD1306 driver. The first build downloads large toolchains and takes a few minutes.
 
 ## Project layout
 

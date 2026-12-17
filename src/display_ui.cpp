@@ -17,7 +17,6 @@
 #include "xrp_logo.h"
 
 extern "C" {
-#include "qrcode.h"
 }
 
 #ifndef FW_VERSION
@@ -392,44 +391,14 @@ static void drawNetwork(const Frame &f, bool wifiUp) {
   text(0, 52, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "IP " + (f.ip.length() ? f.ip : String("-")));
 }
 
-// QR cache: rebuilt only when the payload changes.
-static uint8_t gQrBuf[256];
-static QRCode gQr;
-static String gQrText;
-static bool gQrOk = false;
-
-static void buildQr(const String &payload) {
-  if (payload == gQrText) return;
-  gQrText = payload;
-  gQrOk = false;
-  for (uint8_t v = 1; v <= 6; v++) {
-    if (qrcode_getBufferSize(v) > sizeof(gQrBuf)) break;
-    if (qrcode_initText(&gQr, gQrBuf, v, ECC_LOW, payload.c_str()) >= 0) {
-      gQrOk = true;
-      break;
-    }
-  }
-}
-
+// Setup screen: the hotspot name and PIN, big enough to read across a desk.
+// A QR code was dropped: at 2 px per module the code is ~10 mm wide on this
+// panel, too small for phone cameras to focus on.
 static void drawSetup(const Frame &f) {
-  buildQr("WIFI:T:WPA;S:" + f.apSsid + ";P:" + f.apPin + ";;");
-  if (gQrOk) {
-    // Lit 64x64 square with the code centered in it: phone cameras need as
-    // much light quiet zone as the panel allows around the dark modules.
-    int scale = (gQr.size * 2 + 2 <= 64) ? 2 : 1;
-    int off = (64 - gQr.size * scale) / 2;
-    display.setColor(WHITE);
-    display.fillRect(0, 0, 64, 64);
-    display.setColor(BLACK);
-    for (int y = 0; y < gQr.size; y++)
-      for (int x = 0; x < gQr.size; x++)
-        if (qrcode_getModule(&gQr, x, y)) display.fillRect(off + x * scale, off + y * scale, scale, scale);
-    display.setColor(WHITE);
-  }
-  text(66, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "SETUP");
-  text(66, 14, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.apSsid);
-  text(66, 32, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "PIN");
-  text(66, 46, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.apPin);
+  text(64, 0, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "SETUP: join Wi-Fi");
+  text(64, 12, ArialMT_Plain_16, TEXT_ALIGN_CENTER, f.apSsid);
+  text(64, 31, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "PIN (password)");
+  text(64, 43, ArialMT_Plain_16, TEXT_ALIGN_CENTER, f.apPin);
 }
 
 static void drawBox(int x, int y, int w, int h) {
