@@ -137,6 +137,8 @@ void test_each_rule_message() {
   expectError("{\"min_refresh_s\":1}", "min_refresh_s", "Refresh must be 2-60 seconds");
   expectError("{\"views\":[]}", "views", "Pick at least one view");
   expectError("{\"views\":[\"ticker\",\"ticker\"]}", "views", "Pick at least one view");
+  expectError("{\"views\":[\"logo\",\"logo\"]}", "views", "Pick at least one view");
+  expectError("{\"views\":[\"splash\"]}", "views", "Pick at least one view");
   expectError("{\"wallets\":[\"rNOPE\"]}", "wallets[0]", "Wallet is not a valid XRPL address");
   expectError("{\"alerts\":{\"pct\":0.05}}", "alerts.pct", "Alert must be off or 0.1-50%");
   expectError("{\"alerts\":{\"window_min\":61}}", "alerts.window_min", "Window must be 1-60 minutes");
@@ -194,6 +196,10 @@ void test_merge_rules() {
   TEST_ASSERT_TRUE(out2["nodes"][0]["extra"].isNull());
   TEST_ASSERT_FALSE(out2["nodes"][0]["insecure"].as<bool>());
   TEST_ASSERT_EQUAL(1, out2["views"].size());
+  JsonDocument out4;
+  TEST_ASSERT_TRUE(mergeStr(stored, "{\"views\":[\"logo\",\"ticker\",\"chart\",\"portfolio\",\"network\"]}", out4, errs));
+  TEST_ASSERT_EQUAL(5, out4["views"].size());
+  TEST_ASSERT_EQUAL_STRING("logo", out4["views"][0]);
   // mask with nothing stored becomes ""
   JsonDocument empty, out3;
   cfgDefaults(empty);

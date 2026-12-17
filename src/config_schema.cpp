@@ -33,7 +33,8 @@ static const char *kDefaults = R"JSON({
   }
 })JSON";
 
-static const char *kViewNames[] = {"ticker", "chart", "portfolio", "network"};
+static const char *kViewNames[] = {"ticker", "chart", "portfolio", "network", "logo"};
+static const int kViewCount = sizeof(kViewNames) / sizeof(kViewNames[0]);
 
 static const char *M_TIMEOUT = "Close after must be 0 (wait for PRG) to 3600 seconds";
 static const char *M_NODE = "Node must look like ws://host:port/ or wss://host:port/";
@@ -332,13 +333,13 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
 
   {
     JsonVariant views = d["views"];
-    bool ok = views.is<JsonArray>() && views.size() >= 1 && views.size() <= 4;
+    bool ok = views.is<JsonArray>() && views.size() >= 1 && views.size() <= (size_t)kViewCount;
     if (ok) {
-      bool seen[4] = {false, false, false, false};
+      bool seen[kViewCount] = {};
       for (JsonVariant v : views.as<JsonArray>()) {
         int idx = -1;
         if (v.is<const char *>())
-          for (int k = 0; k < 4; k++)
+          for (int k = 0; k < kViewCount; k++)
             if (strcmp(v.as<const char *>(), kViewNames[k]) == 0) idx = k;
         if (idx < 0 || seen[idx]) ok = false;
         else seen[idx] = true;
