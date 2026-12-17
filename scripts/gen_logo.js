@@ -10,7 +10,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const MONO = [32, 40, 48];  // heights in px
 const ALPHA = [36, 56];
-const THRESHOLD = 110;      // coverage at or above this lights an OLED pixel
+const THRESHOLD = 128;      // coverage at or above this lights an OLED pixel (midpoint)
 
 (async () => {
   const svg = fs.readFileSync(path.join(ROOT, 'assets/xrp-symbol.svg'), 'utf8');
