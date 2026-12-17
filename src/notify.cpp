@@ -7,6 +7,7 @@
 
 #include "currency.h"
 #include "display_ui.h"
+#include "mesh.h"
 #include "serial_cmd.h"
 #include "state.h"
 
@@ -82,6 +83,12 @@ void showPayment(const payment::Pay &p, bool test) {
   String big = String(payment::fmtAmount(p.value, decimals).c_str()) + " " + unit;
   if (sub.length() == 0 && !p.from.empty()) sub = "From " + shortAddr(p.from);
   displayAlert(test ? "TEST PAYMENT" : "PAYMENT RECEIVED", big, sub, timeoutS, led);
+  if (!test) {
+    String line = "Payment " + big;
+    if (sub.startsWith("= ")) line += " " + sub;
+    if (!p.from.empty()) line += " from " + shortAddr(p.from);
+    meshPayment(line);
+  }
   xlog("payment %s from %s", big.c_str(), p.from.c_str());
 }
 

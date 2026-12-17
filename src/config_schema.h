@@ -57,6 +57,9 @@ struct Config {
   double payMinXrp = 0.1;
   int payTimeoutS = 0;     // 0 = until PRG
   bool payLed = true;
+  std::string meshUrl;     // Meshtastic channel share link, "" = off
+  int meshEveryMin = 15;
+  bool meshPayments = true;
   bool sparkline = true;
   int brightness = 255;
   bool flip = true;

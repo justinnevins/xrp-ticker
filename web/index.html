@@ -118,7 +118,7 @@ function nodeResult(r){
   return "OK "+r.ms+" ms - "+r.server_state+" - ledger "+r.ledger;
 }
 function errTab(p){
-  if(/^pairs\[\d+\]\.(above|below)/.test(p)||/^(alerts|payments)/.test(p))return "alerts";
+  if(/^pairs\[\d+\]\.(above|below)/.test(p)||/^(alerts|payments|mesh)/.test(p))return "alerts";
   if(/^(pairs|price_source|rotate_s|min_refresh_s)/.test(p))return "pairs";
   if(/^nodes/.test(p))return "node";
   if(/^wallets/.test(p))return "wallets";
@@ -386,6 +386,18 @@ function alertsTab(){
     h("div",{"class":"g"},F("Ignore XRP payments under","payments.min_xrp",I(pa,"min_xrp",{type:"number",step:"0.000001",min:0,inputmode:"decimal"},1),"Filters out spam dust payments."),
       closeSel(pa,"payments.timeout_s")),
     C(pa,"led","Blink the LED"),tb("test-payment","Show test payment")));
+  var ms=cfg.mesh,mst=st&&st.mesh,mt=h("span",{"class":"muted",role:"status"});
+  var mstat=!ms.url?"Off":!mst?"":!mst.ok?(mst.msg||"Starting..."):(mst.freq?mst.freq.toFixed(3)+" MHz, ":"")+mst.sent+" sent"+(mst.ago_s>=0?", last "+Math.round(mst.ago_s/60)+" min ago":"");
+  m.append(h("div",{"class":"card"},h("h2",null,"Meshtastic channel"),
+    h("p",{"class":"muted"},"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
+    F("Channel link (empty = off)","mesh.url",I(ms,"url",{spellcheck:"false",placeholder:"https://meshtastic.org/e/#..."}),"In the Meshtastic app, share only this one private channel and paste the link. It holds the channel key, so keep it private."),
+    h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear.")),
+    C(ms,"payments","Also send payments received"),
+    mstat?h("p",{"class":"muted"},"Status: "+mstat):null,
+    h("div",{"class":"acts"},B("Send test message","",async function(){
+      if(dirty()){mt.textContent="Save changes first, then test.";return}
+      mt.textContent="";await act("mesh-test");mt.textContent="Sending now. Check the channel on your Meshtastic node.";
+    }),mt)));
   var lv=h("div",{"class":"card"},h("h2",null,"Price levels"),h("p",{"class":"muted"},"Alert once when the price crosses a level. Leave 0 for off."));
   cfg.pairs.forEach(function(p,i){
     var pp="pairs["+i+"].";

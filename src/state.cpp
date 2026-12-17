@@ -1,6 +1,8 @@
 // Shared runtime state: snapshot, live config, mutex, /api/state JSON, deferred reboot.
 #include "state.h"
 
+#include "mesh.h"
+
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -167,6 +169,7 @@ String stateJson() {
     } else {
       d["overlay"] = nullptr;
     }
+    meshStateJson(d["mesh"].to<JsonObject>());
     d["uptime_s"] = (uint32_t)(esp_timer_get_time() / 1000000LL);
     d["heap"] = (uint32_t)ESP.getFreeHeap();
     d["reset_reason"] = resetReasonName();

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "currency.h"
+#include "mesh_proto.h"
 
 static const char *kDefaults = R"JSON({
   "v": 1,
@@ -25,6 +26,7 @@ static const char *kDefaults = R"JSON({
   "wallets": [],
   "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
   "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
+  "mesh": { "url": "", "every_min": 15, "payments": true },
   "display": {
     "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
@@ -44,7 +46,9 @@ void cfgDefaults(JsonDocument &d) {
 
 // ---------- merge ----------
 
-static bool isSecretPath(const std::string &path) { return path == "wifi.pass" || path == "device.admin_pass"; }
+static bool isSecretPath(const std::string &path) {
+  return path == "wifi.pass" || path == "device.admin_pass" || path == "mesh.url";
+}
 
 static void sanitizeArray(const char *key, JsonVariantConst src, JsonVariant dst) {
   // Replaces dst with a copy of src, keeping only known keys inside items.
@@ -376,6 +380,19 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
   if (!isIntIn(d["payments"]["timeout_s"], 0, 3600)) err("payments.timeout_s", M_TIMEOUT);
   if (!d["payments"]["led"].is<bool>()) err("payments.led", "Must be on or off");
 
+  {
+    JsonVariantConst u = d["mesh"]["url"];
+    if (!u.is<const char *>() || strlen(u.as<const char *>()) > 400) {
+      err("mesh.url", "Channel link is too long");
+    } else if (*u.as<const char *>()) {
+      mesh::Link l;
+      std::string m;
+      if (!mesh::parseShareUrl(u.as<const char *>(), l, m)) errs.push_back({"mesh.url", m});
+    }
+  }
+  if (!isIntIn(d["mesh"]["every_min"], 5, 1440)) err("mesh.every_min", "Send every 5 to 1440 minutes");
+  if (!d["mesh"]["payments"].is<bool>()) err("mesh.payments", "Must be on or off");
+
   if (!isIntIn(d["display"]["brightness"], 1, 255)) err("display.brightness", "Brightness must be 1-255");
   if (!d["display"]["flip"].is<bool>()) err("display.flip", "Must be on or off");
   if (!d["display"]["shift"].is<bool>()) err("display.shift", "Must be on or off");
@@ -390,7 +407,7 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
 }
 
 void cfgMask(JsonDocument &d) {
-  for (auto pr : {std::make_pair("wifi", "pass"), std::make_pair("device", "admin_pass")}) {
+  for (auto pr : {std::make_pair("wifi", "pass"), std::make_pair("device", "admin_pass"), std::make_pair("mesh", "url")}) {
     JsonVariant v = d[pr.first][pr.second];
     const char *s = v.is<const char *>() ? v.as<const char *>() : "";
     v.set(*s ? CFG_SECRET_MASK : "");
@@ -446,6 +463,9 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
   c.payMinXrp = d["payments"]["min_xrp"] | 0.1;
   c.payTimeoutS = d["payments"]["timeout_s"] | 0;
   c.payLed = d["payments"]["led"] | true;
+  c.meshUrl = d["mesh"]["url"] | "";
+  c.meshEveryMin = d["mesh"]["every_min"] | 15;
+  c.meshPayments = d["mesh"]["payments"] | true;
   c.sparkline = d["display"]["sparkline"] | true;
   c.brightness = d["display"]["brightness"] | 255;
   c.flip = d["display"]["flip"] | true;
