@@ -168,6 +168,113 @@ void drawPrice(const Model &m) {
   if (!rest.empty()) text(6, 130, &FreeSans9pt7b, kMut, rest);
 }
 
+// Header line shared by the views: title on the left, last heard + signal on the right
+// (amber "NO DATA" when stale).
+void header(const Model &m, const std::string &title) {
+  text(6, 16, &FreeSansBold9pt7b, kMut, title);
+  std::string hdr = m.stale ? "NO DATA " + ago(m.ageS) : ago(m.ageS) + "  " + std::to_string(m.rssi) + " dBm";
+  textR(W - 4, 16, &FreeSans9pt7b, m.stale ? kWarn : kUp, hdr);
+}
+
+const tf::Pair &shownPair(const Model &m) {
+  return m.state.pairs[m.shown < (int)m.state.pairs.size() ? m.shown : 0];
+}
+
+std::string changeStr(const tf::Pair &p) {
+  char b[16];
+  snprintf(b, sizeof(b), "%+.2f%%", (double)p.changePct);
+  return b;
+}
+
+// 24 h line of the shown pair, full width.
+void drawChart(const Model &m) {
+  const tf::Pair &p = shownPair(m);
+  text(6, 16, &FreeSansBold9pt7b, kMut, p.label + "  24h");
+  textR(W - 4, 16, &FreeSansBold9pt7b, m.stale ? kWarn : kUp, m.stale ? "NO DATA " + ago(m.ageS) : fmt(p.mid, p.decimals));
+  const uint16_t grid = rgb(30, 36, 46);
+  g_c->drawFastHLine(6, 30, W - 12, grid);
+  g_c->drawFastHLine(6, 108, W - 12, grid);
+  if (m.spark.size() < 2) {
+    unsigned every = m.state.everyMin ? m.state.everyMin : 5;
+    textC(64, &FreeSans9pt7b, kMut, "Collecting the chart");
+    textC(86, &FreeSans9pt7b, kMut, "one point every " + std::to_string(every) + " min");
+  } else {
+    uint16_t sc = m.spark.back() < m.spark.front() ? kDown : kUp;
+    spark(m.spark, 6, 33, W - 12, 72, m.stale ? kDim : sc);
+  }
+  float lo = p.lo, hi = p.hi;
+  if (!p.hasRange && m.spark.size() >= 2) {
+    lo = hi = m.spark[0];
+    for (float v : m.spark) {
+      lo = v < lo ? v : lo;
+      hi = v > hi ? v : hi;
+    }
+  }
+  if (p.hasRange || m.spark.size() >= 2) {
+    text(6, 128, &FreeSans9pt7b, kMut, "L " + fmt(lo, p.decimals));
+    textR(W - 6, 128, &FreeSans9pt7b, kMut, "H " + fmt(hi, p.decimals));
+  }
+  if (p.hasChange) textC(128, &FreeSansBold9pt7b, p.changePct >= 0 ? kUp : kDown, changeStr(p));
+}
+
+// Every pair on one screen.
+void drawPairs(const Model &m) {
+  header(m, "All pairs");
+  int n = (int)m.state.pairs.size();
+  for (int i = 0; i < n && i < 4; i++) {
+    const tf::Pair &p = m.state.pairs[i];
+    int y = 46 + i * 27;
+    uint16_t c = m.stale ? kDim : kInk;
+    text(6, y, &FreeSansBold12pt7b, c, shortLabel(p.label));
+    std::string v = fmt(p.mid, p.decimals);
+    const GFXfont *f = textW(&FreeSansBold12pt7b, v) > 70 ? &FreeSansBold9pt7b : &FreeSansBold12pt7b;
+    textR(164, y, f, c, v);
+    if (p.hasChange) textR(W - 6, y, &FreeSansBold9pt7b, p.changePct >= 0 ? kUp : kDown, changeStr(p));
+  }
+}
+
+// The X beside a short price, pair and change.
+void drawLogoView(const Model &m) {
+  const tf::Pair &p = shownPair(m);
+  logo(10, 28, kXrpLogo80W, kXrpLogo80H, kXrpLogo80, kInk);
+  const int maxW = W - 6 - (10 + kXrpLogo80W + 20);  // 0.25x clear space
+  std::string v;
+  const GFXfont *f = &FreeSansBold24pt7b;
+  int minD = p.decimals < 2 ? p.decimals : 2;
+  for (int d = p.decimals;; d--) {  // drop decimals before dropping the font size
+    v = fmt(p.mid, d);
+    if (textW(f, v) <= maxW || d <= minD) break;
+  }
+  if (textW(f, v) > maxW) f = &FreeSansBold18pt7b;
+  textR(W - 6, 62, f, m.stale ? kDim : kInk, v);
+  textR(W - 6, 90, &FreeSansBold9pt7b, kMut, p.label);
+  if (m.stale) textR(W - 6, 114, &FreeSans9pt7b, kWarn, "NO DATA " + ago(m.ageS));
+  else if (p.hasChange) textR(W - 6, 114, &FreeSansBold12pt7b, p.changePct >= 0 ? kUp : kDown, changeStr(p));
+}
+
+// Link health, for when it goes quiet.
+void drawStatus(const Model &m) {
+  text(6, 20, &FreeSansBold12pt7b, kInk, "Status");
+  char sig[32];
+  snprintf(sig, sizeof(sig), "%d dBm  SNR %.1f", m.rssi, (double)m.snr);
+  struct Row {
+    const char *k;
+    std::string v;
+    uint16_t c;
+  } rows[] = {
+      {"Heard from ticker", ago(m.ageS) + " ago", m.stale ? kWarn : kUp},
+      {"Signal", sig, kInk},
+      {"Radio", m.radioText, kInk},
+      {"Packets", std::to_string(m.rxCount) + " received", kInk},
+      {"Firmware", FW_VERSION, kInk},
+  };
+  for (int i = 0; i < 5; i++) {
+    int y = 46 + i * 20;
+    text(6, y, &FreeSans9pt7b, kMut, rows[i].k);
+    textR(W - 6, y, &FreeSansBold9pt7b, rows[i].c, rows[i].v);
+  }
+}
+
 void drawAlert(const Model &m) {
   g_c->fillScreen(kPayBg);
   text(6, 20, &FreeSansBold9pt7b, kPayInk, m.alert.title);
@@ -212,7 +319,15 @@ void screenDraw(const Model &m) {
   if (!g_c) return;
   g_c->fillScreen(kBg);
   if (m.alertOn) drawAlert(m);
-  else if (m.mode == Model::Price && !m.state.pairs.empty()) drawPrice(m);
+  else if (m.mode == Model::Price && !m.state.pairs.empty()) {
+    switch (m.view) {
+      case Model::VChart: drawChart(m); break;
+      case Model::VPairs: drawPairs(m); break;
+      case Model::VLogo: drawLogoView(m); break;
+      case Model::VStatus: drawStatus(m); break;
+      default: drawPrice(m); break;
+    }
+  }
   else if (m.mode == Model::NoLink) drawMessage("Not set up", "Connect USB and paste the", "channel link on the setup page.", kWarn);
   else if (m.mode == Model::BadLink) drawMessage("Setup problem", m.status, "Open the setup page again.", kDown);
   else drawListening(m);

@@ -17,6 +17,8 @@ struct Model {
   uint32_t listenS = 0;         // Listening: seconds since the radio came up
   bool stale = false;
   int shown = 0;                // pair index on screen
+  enum View : uint8_t { VPrice, VChart, VPairs, VLogo, VStatus, kViews } view = VPrice;  // tap cycles
+  uint32_t rxCount = 0;         // Status view: frames from our ticker
   std::vector<float> spark;     // history of the shown pair, oldest first
   bool alertOn = false;
   tf::Alert alert;

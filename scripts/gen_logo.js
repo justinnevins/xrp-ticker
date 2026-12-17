@@ -9,7 +9,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const MONO = [32, 40, 48];  // heights in px
-const ALPHA = [36, 56];
+const ALPHA = [36, 56, 80];
 const THRESHOLD = 128;      // coverage at or above this lights an OLED pixel (midpoint)
 
 (async () => {
