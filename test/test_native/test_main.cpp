@@ -196,10 +196,10 @@ void test_merge_rules() {
   TEST_ASSERT_TRUE(out2["nodes"][0]["extra"].isNull());
   TEST_ASSERT_FALSE(out2["nodes"][0]["insecure"].as<bool>());
   TEST_ASSERT_EQUAL(1, out2["views"].size());
-  JsonDocument out4;
-  TEST_ASSERT_TRUE(mergeStr(stored, "{\"views\":[\"logo\",\"ticker\",\"chart\",\"portfolio\",\"network\"]}", out4, errs));
-  TEST_ASSERT_EQUAL(5, out4["views"].size());
-  TEST_ASSERT_EQUAL_STRING("logo", out4["views"][0]);
+  JsonDocument outViews;
+  TEST_ASSERT_TRUE(mergeStr(stored, "{\"views\":[\"logo\",\"ticker\",\"chart\",\"portfolio\",\"network\"]}", outViews, errs));
+  TEST_ASSERT_EQUAL(5, outViews["views"].size());
+  TEST_ASSERT_EQUAL_STRING("logo", outViews["views"][0]);
   // mask with nothing stored becomes ""
   JsonDocument empty, out3;
   cfgDefaults(empty);
