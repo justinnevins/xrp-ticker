@@ -102,6 +102,12 @@ std::vector<uint8_t> encode(const State &s) {
       f32(v, p.lo);
     }
   }
+  bool anySym = false;
+  for (size_t i = 0; i < n; i++) anySym = anySym || !s.pairs[i].symbol.empty();
+  if (anySym) {
+    u8(v, (uint8_t)n);
+    for (size_t i = 0; i < n; i++) str(v, s.pairs[i].symbol, kMaxSymbol);
+  }
   return v;
 }
 
@@ -148,6 +154,13 @@ Type decode(const uint8_t *b, size_t n, State &s, Alert &a) {
       }
       if (!in.ok || !finite(p.mid) || p.decimals > 8) return kNone;
       r.pairs.push_back(p);
+    }
+    // Optional symbol trailer. A bad or cut trailer only drops the symbols.
+    if (in.p < in.end && in.u8() == cnt) {
+      std::vector<std::string> sym;
+      for (uint8_t i = 0; i < cnt; i++) sym.push_back(in.str(kMaxSymbol));
+      if (in.ok)
+        for (uint8_t i = 0; i < cnt; i++) r.pairs[i].symbol = sym[i];
     }
     s = r;
     return kState;

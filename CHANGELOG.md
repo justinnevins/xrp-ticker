@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1
+
+### Fixed
+- The T114 now shows each pair's currency symbol (such as $) before its prices. The ticker sends the symbol from its pair settings. Symbols outside plain ASCII, such as the euro sign, are left out because the T114's fonts cannot draw them. Older T114 firmware ignores the symbol, and a 2.5.1 T114 still works with an older ticker.
+
 ## 2.5.0
 
 ### Added

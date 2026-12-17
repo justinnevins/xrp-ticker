@@ -140,6 +140,7 @@ std::vector<mesh::Quote> buildQuotes() {
     q.label = pc.label;
     q.mid = ps.mid;
     q.decimals = pc.decimals;
+    q.symbol = pc.symbol;
     int n = ps.hist.chartCount();
     if (n >= 60) {
       float first = ps.hist.chartAt(0);
@@ -175,6 +176,7 @@ std::vector<uint8_t> stateFrame(const std::vector<mesh::Quote> &qs, int everyMin
     p.hasRange = q.hi > 0 && q.lo > 0;
     p.hi = (float)q.hi;
     p.lo = (float)q.lo;
+    p.symbol = q.symbol;
     st.pairs.push_back(p);
   }
   return tf::encode(st);

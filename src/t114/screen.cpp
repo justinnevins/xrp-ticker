@@ -51,6 +51,14 @@ std::string fmt(float v, int dec) {
   return b;
 }
 
+// The pair's currency symbol before the price. The screen fonts are ASCII only, so a symbol
+// such as the euro sign is left out rather than drawn as junk.
+std::string sym(const tf::Pair &p) {
+  for (unsigned char c : p.symbol)
+    if (c < 0x20 || c > 0x7E) return "";
+  return p.symbol;
+}
+
 std::string ago(uint32_t s) {
   char b[16];
   if (s < 90) snprintf(b, sizeof(b), "%us", (unsigned)s);
@@ -139,7 +147,7 @@ void drawPrice(const Model &m) {
   std::string hdr = m.stale ? "NO DATA " + ago(m.ageS) : ago(m.ageS) + "  " + std::to_string(m.rssi) + " dBm";
   textR(W - 4, 16, &FreeSans9pt7b, m.stale ? kWarn : kUp, hdr);
   // big price, shrunk to fit
-  std::string price = fmt(p.mid, p.decimals);
+  std::string price = sym(p) + fmt(p.mid, p.decimals);
   const GFXfont *pf = &FreeSansBold24pt7b;
   if (textW(pf, price) > W - 12) pf = &FreeSansBold18pt7b;
   text(6, 60, pf, m.stale ? kDim : kInk, price);
@@ -190,7 +198,7 @@ std::string changeStr(const tf::Pair &p) {
 void drawChart(const Model &m) {
   const tf::Pair &p = shownPair(m);
   text(6, 16, &FreeSansBold9pt7b, kMut, p.label + "  24h");
-  textR(W - 4, 16, &FreeSansBold9pt7b, m.stale ? kWarn : kUp, m.stale ? "NO DATA " + ago(m.ageS) : fmt(p.mid, p.decimals));
+  textR(W - 4, 16, &FreeSansBold9pt7b, m.stale ? kWarn : kUp, m.stale ? "NO DATA " + ago(m.ageS) : sym(p) + fmt(p.mid, p.decimals));
   const uint16_t grid = rgb(30, 36, 46);
   g_c->drawFastHLine(6, 30, W - 12, grid);
   g_c->drawFastHLine(6, 108, W - 12, grid);
@@ -225,9 +233,11 @@ void drawPairs(const Model &m) {
     const tf::Pair &p = m.state.pairs[i];
     int y = 46 + i * 27;
     uint16_t c = m.stale ? kDim : kInk;
-    text(6, y, &FreeSansBold12pt7b, c, shortLabel(p.label));
-    std::string v = fmt(p.mid, p.decimals);
-    const GFXfont *f = textW(&FreeSansBold12pt7b, v) > 70 ? &FreeSansBold9pt7b : &FreeSansBold12pt7b;
+    std::string name = shortLabel(p.label);
+    text(6, y, &FreeSansBold12pt7b, c, name);
+    std::string v = sym(p) + fmt(p.mid, p.decimals);
+    int room = 164 - (6 + textW(&FreeSansBold12pt7b, name) + 8);
+    const GFXfont *f = textW(&FreeSansBold12pt7b, v) > room ? &FreeSansBold9pt7b : &FreeSansBold12pt7b;
     textR(164, y, f, c, v);
     if (p.hasChange) textR(W - 6, y, &FreeSansBold9pt7b, p.changePct >= 0 ? kUp : kDown, changeStr(p));
   }
@@ -242,7 +252,7 @@ void drawLogoView(const Model &m) {
   const GFXfont *f = &FreeSansBold24pt7b;
   int minD = p.decimals < 2 ? p.decimals : 2;
   for (int d = p.decimals;; d--) {  // drop decimals before dropping the font size
-    v = fmt(p.mid, d);
+    v = sym(p) + fmt(p.mid, d);
     if (textW(f, v) <= maxW || d <= minD) break;
   }
   if (textW(f, v) > maxW) f = &FreeSansBold18pt7b;
