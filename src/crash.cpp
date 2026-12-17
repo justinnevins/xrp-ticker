@@ -61,12 +61,12 @@ void crashBegin() {
   free(s);
 }
 
-void crashJson(JsonVariant out) {
+void crashJson(JsonObject parent) {
   if (!g_have) {
-    out.set(nullptr);
+    parent["last_crash"] = nullptr;
     return;
   }
-  JsonObject o = out.to<JsonObject>();
+  JsonObject o = parent["last_crash"].to<JsonObject>();
   o["task"] = g_task;
   o["cause"] = g_cause;
   o["pc"] = g_pc;

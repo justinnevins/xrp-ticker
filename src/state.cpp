@@ -174,7 +174,7 @@ String stateJson() {
     d["uptime_s"] = (uint32_t)(esp_timer_get_time() / 1000000LL);
     d["heap"] = (uint32_t)ESP.getFreeHeap();
     d["reset_reason"] = resetReasonName();
-    crashJson(d["last_crash"]);
+    crashJson(d.as<JsonObject>());
     serializeJson(d, out);
   }
   return out;
