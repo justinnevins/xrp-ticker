@@ -64,6 +64,19 @@ On the ticker view, the top line shows the pair and status. The big number is th
 
 When a watched address receives a payment, or a price crosses a level you set, a bold alert flashes on the whole screen until you press PRG (or until the time you chose on the Alerts tab).
 
+## Send prices to a Meshtastic channel
+
+The board's LoRa radio can broadcast to a private Meshtastic channel. Any Meshtastic node or phone app that has the channel then shows the messages, with no Wi-Fi needed at that end. The ticker only sends. It does not receive or relay.
+
+1. In the Meshtastic app on one of your nodes, create a private channel (for example `XRP`) with its own key.
+2. Share only that channel and copy its link (`https://meshtastic.org/e/#...`). The link holds the channel key, the region and the radio preset.
+3. On the ticker's Alerts tab, paste the link under **Meshtastic channel**. Pick how often to send the price (15 minutes by default, 5 at least). If you like, also send payments received.
+4. Press **Send test message** and check the channel on your node.
+
+A price message looks like `XRP/USD 0.7599 +3.7%/24h H0.7692 L0.7148`. The ticker also announces itself as "XRP Ticker" every 3 hours, so apps show a name instead of a number. Public and default channels are refused. Supported regions are the 863 to 928 MHz ones, such as US, EU_868 and ANZ. To turn it off, clear the link.
+
+Meshtastic is a registered trademark of Meshtastic LLC. This project is not affiliated with it.
+
 ## Setup mode
 
 If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspot named `XRPT-` plus four characters. The screen shows a QR code and an 8 digit PIN. On your phone, join that network with the PIN as its password (or scan the code), then finish setup on the page that opens. The PIN is new each time and only appears on the screen.

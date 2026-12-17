@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+- Meshtastic channel broadcast. On the Alerts tab, paste the share link of a private Meshtastic channel. The ticker sends the price line on the LoRa radio every 15 minutes by default (5 at least), and can also send payments received. Any Meshtastic node with the channel shows the messages. Off by default.
+- "Send test message" button for the channel, and the channel status on the Alerts tab.
+
 ## 2.1.0
 
 ### Added
