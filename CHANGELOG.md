@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0
+
+### Added
+- Four more screens on the T114 display node: a full-width 24 hour chart, all pairs at once, a logo view with the XRP symbol, and a status screen (last heard, signal, radio, packets, firmware). Tap the button for the next screen.
+
+### Changed
+- T114 button: tap for the next screen, hold 1 second for the next pair, hold 5 seconds to flip the screen (was 2 seconds).
+
 ## 2.4.2
 
 ### Fixed

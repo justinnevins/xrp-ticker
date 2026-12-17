@@ -8,7 +8,8 @@
 //   XRPT SET flip 0|1      -> XRPT OK
 //   XRPT DFU               -> reboots into the UF2 bootloader (USB drive for a new .uf2)
 //   XRPT REBOOT
-// Button: short press shows the next pair or closes an alert; hold 2 s to flip the screen.
+// Button: tap for the next screen or to close an alert; hold 1 s for the next pair; hold 5 s
+// to flip the screen.
 #include <Adafruit_LittleFS.h>
 #include <Arduino.h>
 #include <InternalFileSystem.h>
@@ -288,30 +289,32 @@ void pollSerial() {
 // ---------- button ----------
 
 void pollButton() {
-  static bool down = false, held = false;
+  static bool down = false, flipped = false;
   static uint32_t downAt = 0;
   bool now = digitalRead(PIN_BUTTON1) == LOW;
   if (now && !down) {
     down = true;
-    held = false;
+    flipped = false;
     downAt = millis();
-  } else if (now && down && !held && millis() - downAt > 2000) {
-    held = true;
+  } else if (now && down && !flipped && millis() - downAt > 5000) {
+    flipped = true;  // fires while held, so the screen turns as you hold
     g_cfg.flip = !g_cfg.flip;
     cfgSave();
     screenFlip(g_cfg.flip);
     g_dirty = true;
   } else if (!now && down) {
     down = false;
-    if (!held && millis() - downAt > 30) {
-      if (g_m.alertOn) {
-        g_m.alertOn = false;
-        digitalWrite(PIN_LED1, HIGH);
-      } else if (!g_m.state.pairs.empty()) {
-        g_m.shown = (g_m.shown + 1) % (int)g_m.state.pairs.size();
-      }
-      g_dirty = true;
+    uint32_t held = millis() - downAt;
+    if (flipped || held < 30) return;  // flip already done, or contact bounce
+    if (g_m.alertOn) {
+      g_m.alertOn = false;
+      digitalWrite(PIN_LED1, HIGH);
+    } else if (held >= 1000) {
+      if (!g_m.state.pairs.empty()) g_m.shown = (g_m.shown + 1) % (int)g_m.state.pairs.size();
+    } else {
+      g_m.view = (Model::View)((g_m.view + 1) % Model::kViews);
     }
+    g_dirty = true;
   }
 }
 
@@ -335,6 +338,7 @@ void refreshModel() {
     bool stale = g_m.ageS > staleS;
     if (stale != g_m.stale) g_dirty = true;
     g_m.stale = stale;
+    g_m.rxCount = g_rxOurs;
     if (g_m.shown >= (int)g_m.state.pairs.size()) g_m.shown = 0;
     g_m.spark.clear();
     const std::string &label = g_m.state.pairs[g_m.shown].label;
