@@ -60,6 +60,7 @@ struct Config {
   std::string meshUrl;     // Meshtastic channel share link, "" = off
   int meshEveryMin = 15;
   bool meshPayments = true;
+  int meshDataMin = 0;     // ticker data frames for display nodes every N minutes, 0 = off
   bool sparkline = true;
   int brightness = 255;
   bool flip = true;

@@ -1,0 +1,173 @@
+// T114 color screen. See screen.h.
+#include "screen.h"
+
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <Arduino.h>
+#include <Fonts/FreeSans9pt7b.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
+#include <Fonts/FreeSansBold9pt7b.h>
+#include <SPI.h>
+#include <math.h>
+
+namespace {
+
+const int W = 240, H = 135;
+
+Adafruit_ST7789 g_tft(&SPI1, TFT_CS, TFT_DC, TFT_RST);
+GFXcanvas16 *g_c = nullptr;
+
+uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
+
+const uint16_t kBg = rgb(8, 10, 14), kInk = rgb(240, 244, 250), kMut = rgb(150, 160, 175),
+               kUp = rgb(60, 210, 110), kDown = rgb(240, 80, 80), kWarn = rgb(240, 170, 40),
+               kDim = rgb(110, 115, 125), kPayBg = rgb(10, 40, 24), kPayInk = rgb(120, 240, 160),
+               kPaySub = rgb(190, 220, 200);
+
+int textW(const GFXfont *f, const std::string &s) {
+  int16_t x, y;
+  uint16_t w, h;
+  g_c->setFont(f);
+  g_c->getTextBounds(s.c_str(), 0, 0, &x, &y, &w, &h);
+  return (int)w + x;
+}
+
+void text(int x, int y, const GFXfont *f, uint16_t col, const std::string &s) {
+  g_c->setFont(f);
+  g_c->setTextColor(col);
+  g_c->setCursor(x, y);
+  g_c->print(s.c_str());
+}
+
+void textR(int xr, int y, const GFXfont *f, uint16_t col, const std::string &s) { text(xr - textW(f, s), y, f, col, s); }
+
+std::string fmt(float v, int dec) {
+  char b[24];
+  snprintf(b, sizeof(b), "%.*f", dec, (double)v);
+  return b;
+}
+
+std::string ago(uint32_t s) {
+  char b[16];
+  if (s < 90) snprintf(b, sizeof(b), "%us", (unsigned)s);
+  else if (s < 5400) snprintf(b, sizeof(b), "%um", (unsigned)(s / 60));
+  else snprintf(b, sizeof(b), "%uh", (unsigned)(s / 3600));
+  return b;
+}
+
+// "XRP/USD" -> "USD" for the short list at the bottom.
+std::string shortLabel(const std::string &l) {
+  size_t p = l.find('/');
+  return p == std::string::npos ? l : l.substr(p + 1);
+}
+
+void spark(const std::vector<float> &v, int x0, int y0, int w, int h, uint16_t col) {
+  if (v.size() < 2) return;
+  float lo = v[0], hi = v[0];
+  for (float f : v) {
+    lo = f < lo ? f : lo;
+    hi = f > hi ? f : hi;
+  }
+  float span = hi - lo;
+  if (span <= 0) span = 1;
+  int n = (int)v.size();
+  int px = 0, py = 0;
+  for (int i = 0; i < n; i++) {
+    int x = x0 + (int)lroundf((float)i * (w - 1) / (n - 1));
+    int y = y0 + h - 1 - (int)lroundf((v[i] - lo) / span * (h - 1));
+    if (i) {
+      g_c->drawLine(px, py, x, y, col);
+      g_c->drawLine(px, py + 1, x, y + 1, col);
+    }
+    px = x;
+    py = y;
+  }
+}
+
+void drawMessage(const char *title, const std::string &a, const std::string &b, uint16_t col) {
+  text(6, 20, &FreeSansBold12pt7b, kInk, "XRP Ticker");
+  text(6, 56, &FreeSansBold12pt7b, col, title);
+  text(6, 84, &FreeSans9pt7b, kMut, a);
+  text(6, 106, &FreeSans9pt7b, kMut, b);
+  text(6, 128, &FreeSans9pt7b, kDim, "display node " FW_VERSION);
+}
+
+void drawPrice(const Model &m) {
+  const tf::State &s = m.state;
+  int idx = m.shown < (int)s.pairs.size() ? m.shown : 0;
+  const tf::Pair &p = s.pairs[idx];
+  // header: pair label, and age + signal (amber when stale)
+  text(6, 16, &FreeSansBold9pt7b, kMut, p.label);
+  std::string hdr = m.stale ? "NO DATA " + ago(m.ageS) : ago(m.ageS) + "  " + std::to_string(m.rssi) + " dBm";
+  textR(W - 4, 16, &FreeSans9pt7b, m.stale ? kWarn : kUp, hdr);
+  // big price, shrunk to fit
+  std::string price = fmt(p.mid, p.decimals);
+  const GFXfont *pf = &FreeSansBold24pt7b;
+  if (textW(pf, price) > W - 12) pf = &FreeSansBold18pt7b;
+  text(6, 60, pf, m.stale ? kDim : kInk, price);
+  if (m.stale) {
+    text(6, 92, &FreeSans9pt7b, kWarn, "Nothing heard from the ticker");
+    text(6, 112, &FreeSans9pt7b, kWarn, "for " + ago(m.ageS) + ". Still listening.");
+  } else {
+    if (p.hasChange) {
+      char b[24];
+      snprintf(b, sizeof(b), "%+.2f%%  %uh", (double)p.changePct, (unsigned)p.hours);
+      text(6, 88, &FreeSansBold12pt7b, p.changePct >= 0 ? kUp : kDown, b);
+    }
+    uint16_t sc = (m.spark.size() >= 2 && m.spark.back() < m.spark.front()) ? kDown : kUp;
+    spark(m.spark, 132, 68, W - 136, 26, sc);
+    if (p.hasRange) text(6, 110, &FreeSans9pt7b, kMut, "H " + fmt(p.hi, p.decimals) + "   L " + fmt(p.lo, p.decimals));
+  }
+  // other pairs along the bottom
+  std::string rest;
+  for (size_t i = 0; i < s.pairs.size(); i++) {
+    if ((int)i == idx) continue;
+    std::string part = shortLabel(s.pairs[i].label) + " " + fmt(s.pairs[i].mid, s.pairs[i].decimals);
+    std::string next = rest.empty() ? part : rest + "   " + part;
+    if (textW(&FreeSans9pt7b, next) > W - 10) break;
+    rest = next;
+  }
+  if (!rest.empty()) text(6, 130, &FreeSans9pt7b, kMut, rest);
+}
+
+void drawAlert(const Model &m) {
+  g_c->fillScreen(kPayBg);
+  text(6, 20, &FreeSansBold9pt7b, kPayInk, m.alert.title);
+  const GFXfont *bf = &FreeSansBold24pt7b;
+  if (textW(bf, m.alert.big) > W - 12) bf = &FreeSansBold18pt7b;
+  if (textW(bf, m.alert.big) > W - 12) bf = &FreeSansBold12pt7b;
+  text(6, 66, bf, kInk, m.alert.big);
+  text(6, 98, &FreeSans9pt7b, kPaySub, m.alert.sub);
+  text(6, 126, &FreeSans9pt7b, kPayInk, "via mesh  (press to close)");
+}
+
+}  // namespace
+
+void screenBegin(bool flip) {
+  pinMode(TFT_POWER, OUTPUT);
+  digitalWrite(TFT_POWER, LOW);  // power the panel
+  pinMode(TFT_BACKLIGHT, OUTPUT);
+  digitalWrite(TFT_BACKLIGHT, HIGH);  // dark until the first frame
+  delay(20);
+  g_tft.init(135, 240);
+  g_tft.setRotation(flip ? 3 : 1);
+  g_tft.fillScreen(kBg);
+  g_c = new GFXcanvas16(W, H);
+  g_c->setTextWrap(false);
+  digitalWrite(TFT_BACKLIGHT, LOW);  // backlight on
+}
+
+void screenFlip(bool flip) { g_tft.setRotation(flip ? 3 : 1); }
+
+void screenDraw(const Model &m) {
+  if (!g_c) return;
+  g_c->fillScreen(kBg);
+  if (m.alertOn) drawAlert(m);
+  else if (m.mode == Model::Price && !m.state.pairs.empty()) drawPrice(m);
+  else if (m.mode == Model::NoLink) drawMessage("Not set up", "Connect USB and paste the", "channel link on the setup page.", kWarn);
+  else if (m.mode == Model::BadLink) drawMessage("Setup problem", m.status, "Open the setup page again.", kDown);
+  else drawMessage("Listening", m.radioText, "Waiting for the first price.", kUp);
+  g_tft.drawRGBBitmap(0, 0, g_c->getBuffer(), W, H);
+}

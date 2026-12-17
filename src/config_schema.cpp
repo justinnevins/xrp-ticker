@@ -26,7 +26,7 @@ static const char *kDefaults = R"JSON({
   "wallets": [],
   "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
   "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
-  "mesh": { "url": "", "every_min": 15, "payments": true },
+  "mesh": { "url": "", "every_min": 15, "payments": true, "data_min": 0 },
   "display": {
     "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
@@ -392,6 +392,11 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
   }
   if (!isIntIn(d["mesh"]["every_min"], 5, 1440)) err("mesh.every_min", "Send every 5 to 1440 minutes");
   if (!d["mesh"]["payments"].is<bool>()) err("mesh.payments", "Must be on or off");
+  {
+    JsonVariantConst dm = d["mesh"]["data_min"];
+    if (!isIntIn(dm, 0, 60) || (dm.as<int>() > 0 && dm.as<int>() < 2))
+      err("mesh.data_min", "Display feed must be off (0) or every 2 to 60 minutes");
+  }
 
   if (!isIntIn(d["display"]["brightness"], 1, 255)) err("display.brightness", "Brightness must be 1-255");
   if (!d["display"]["flip"].is<bool>()) err("display.flip", "Must be on or off");
@@ -466,6 +471,7 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
   c.meshUrl = d["mesh"]["url"] | "";
   c.meshEveryMin = d["mesh"]["every_min"] | 15;
   c.meshPayments = d["mesh"]["payments"] | true;
+  c.meshDataMin = d["mesh"]["data_min"] | 0;
   c.sparkline = d["display"]["sparkline"] | true;
   c.brightness = d["display"]["brightness"] | 255;
   c.flip = d["display"]["flip"] | true;

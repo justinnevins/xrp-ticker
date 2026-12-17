@@ -69,3 +69,31 @@ jobs:
             dist/
             partitions.txt
             .pio/build/heltec_v3/firmware.elf
+
+  build-t114:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-t114-${{ hashFiles('platformio.ini', 'boards/**') }}
+      - run: pip install "platformio==${PLATFORMIO_VERSION}" intelhex
+      - name: Build T114 display firmware
+        env:
+          XRPT_FW_VERSION: ${{ github.event.inputs.fw_version }}
+        run: |
+          pio run -e t114
+          mkdir -p dist
+          cp .pio/build/t114/firmware.uf2 dist/xrp-ticker-t114.uf2
+          gzip -9 -c .pio/build/t114/firmware.elf > dist/xrp-ticker-t114.elf.gz
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-t114
+          path: dist/

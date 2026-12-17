@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+- Display nodes. A Heltec Mesh Node T114 can now be a second, color ticker that gets its prices from your ticker over the LoRa mesh. It only listens and never transmits. Flash `xrp-ticker-t114.uf2` from this release onto it (double-press reset, then copy the file to the drive that appears), then send it your channel link over USB serial with `XRPT SET url <link>`. It shows the first pair's price, 24 hour change, high, low and a sparkline, your other pairs along the bottom, payments as they arrive, and a "no data" warning when the ticker goes quiet. Press the button for the next pair. Hold it 2 seconds to flip the screen.
+- "Feed display nodes every (minutes)" on the Meshtastic card. It sends small data frames for display nodes. Meshtastic apps relay these frames but do not show them. Off by default.
+
 ## 2.2.1
 
 ### Added

@@ -391,7 +391,8 @@ function alertsTab(){
   m.append(h("div",{"class":"card"},h("h2",null,"Meshtastic channel"),
     h("p",{"class":"muted"},"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
     F("Channel link (empty = off)","mesh.url",I(ms,"url",{spellcheck:"false",placeholder:"https://meshtastic.org/e/#..."}),"In the Meshtastic app, share only this one private channel and paste the link. It holds the channel key, so keep it private."),
-    h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear.")),
+    h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear."),
+      F("Feed display nodes every (minutes, 0 = off)","mesh.data_min",I(ms,"data_min",{type:"number",min:0,max:60},1),"For XRP Ticker display nodes on the same channel. Small data frames that Meshtastic apps do not show.")),
     C(ms,"payments","Also send payments received"),
     mstat?h("p",{"class":"muted"},"Status: "+mstat):null,
     h("div",{"class":"acts"},B("Send test message","",async function(){
