@@ -7,6 +7,7 @@
 #include <esp_random.h>
 #include <math.h>
 
+#include "board.h"
 #include "mesh_proto.h"
 #include "net.h"
 #include "serial_cmd.h"
@@ -60,10 +61,28 @@ void setStatus(bool on, bool ok, const String &msg, float freq) {
 bool radioUp(const mesh::Radio &r, String &err) {
   static bool spiOn = false;
   if (!spiOn) {
+#ifdef XRPT_BOARD_V4
+    // Power the LoRa front end before the radio starts.
+    pinMode(PIN_FEM_POWER, OUTPUT);
+    digitalWrite(PIN_FEM_POWER, HIGH);
+    pinMode(PIN_FEM_CSD, OUTPUT);
+    digitalWrite(PIN_FEM_CSD, HIGH);
+    pinMode(PIN_FEM_CPS, OUTPUT);
+    digitalWrite(PIN_FEM_CPS, HIGH);
+    pinMode(PIN_FEM_CTX, OUTPUT);
+    digitalWrite(PIN_FEM_CTX, LOW);
+    delay(2);
+#endif
     SPI.begin(kPinSck, kPinMiso, kPinMosi, kPinNss);
     spiOn = true;
   }
-  int rc = g_radio.begin(r.freqMHz, r.bwKHz, r.sf, r.cr, 0x2B, r.powerDbm, 16, kTcxoV, false);
+  int chipDbm = r.powerDbm;
+#ifdef XRPT_BOARD_V4
+  // The PA adds about FEM_GAIN_DB, so drive the chip lower to radiate about r.powerDbm.
+  chipDbm -= FEM_GAIN_DB;
+  if (chipDbm < -9) chipDbm = -9;
+#endif
+  int rc = g_radio.begin(r.freqMHz, r.bwKHz, r.sf, r.cr, 0x2B, chipDbm, 16, kTcxoV, false);
   if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setDio2AsRfSwitch(true);
   if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setCurrentLimit(140);
   if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setCRC(2);

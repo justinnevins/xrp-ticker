@@ -62,6 +62,14 @@ jobs:
           python "$gen" .pio/build/heltec_v3/partitions.bin | tee partitions.txt
       - name: Merge image
         run: python scripts/merge_image.py --out dist
+      - name: Build V4 firmware
+        env:
+          XRPT_FW_VERSION: ${{ github.event.inputs.fw_version }}
+        run: |
+          pio run -e heltec_v4
+          python scripts/merge_image.py --build-dir .pio/build/heltec_v4 --out dist-v4
+          for f in dist-v4/*.bin; do cp "$f" "dist/$(basename "$f" | sed 's/^xrp-ticker-/xrp-ticker-v4-/')"; done
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: firmware

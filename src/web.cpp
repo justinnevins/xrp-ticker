@@ -365,7 +365,8 @@ bool otaImageOk(const uint8_t *h) {
   uint32_t magic = h[32] | (h[33] << 8) | (h[34] << 16) | ((uint32_t)h[35] << 24);
   if (magic != 0xABCD5432UL) return false;
   // esp_app_desc_t: magic(4) secure_version(4) reserv1(8) version(32) project_name(32)
-  return strncmp((const char *)h + 80, "xrp-ticker", 32) == 0;
+  // Each board has its own project name, so an image for another board is refused.
+  return strncmp((const char *)h + 80, XRPT_PROJECT_NAME, 32) == 0;
 }
 
 // Writes data to flash once the image header has passed the check.
