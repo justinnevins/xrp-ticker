@@ -506,6 +506,10 @@ function systemTab(){
   m.append(h("div",{"class":"card"},h("h2",null,"Firmware"),h("div",{"class":"f"},h("label",null,h("span",null,"Choose an app .bin file to upload"),fw)),fs));
   m.append(h("div",{"class":"card"},h("h2",null,"Device"),h("div",{"class":"acts"},B("Reboot","",function(){act("reboot");reloadOn=true}),su,st&&st.mode==="setup"?B("Exit setup mode","",function(){act("exit-setup");reloadOn=true}):null),
     h("div",{"class":"f",style:"margin-top:16px"},h("label",null,h("span",null,"Factory reset erases all settings. Type the device name to confirm."),fc)),fb));
+  var lc=st&&st.last_crash;
+  if(lc)m.append(h("div",{"class":"card"},h("h2",null,"Last crash"),
+    h("p",{"class":"muted"},lc.cause+" in task "+lc.task+" at "+lc.pc+". Backtrace: "+lc.bt+" (firmware "+lc.elf+")"),
+    h("div",{"class":"acts"},B("Clear crash report","",function(){act("clear-crash")}))));
   m.append(h("details",{"class":"card"},h("summary",null,"State"),pr));
   return m;
 }
