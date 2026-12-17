@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+
+### Changed
+- The setup screen shows the hotspot name and PIN in large text. The small QR code is gone: on the 0.96 inch screen it was about 10 mm wide and phones could not scan it. To set up, join the `XRPT-...` network shown on the screen, type the PIN as the password, and finish on the page that opens.
+
 ## 2.4.0
 
 ### Added
