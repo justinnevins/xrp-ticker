@@ -12,6 +12,8 @@
 #include <SPI.h>
 #include <math.h>
 
+#include "xrp_logo_alpha.h"
+
 namespace {
 
 const int W = 240, H = 135;
@@ -86,6 +88,40 @@ void spark(const std::vector<float> &v, int x0, int y0, int w, int h, uint16_t c
   }
 }
 
+// Blends the X symbol (8-bit coverage map) onto the canvas in color col.
+void logo(int x0, int y0, int w, int h, const uint8_t *a, uint16_t col) {
+  uint16_t *buf = g_c->getBuffer();
+  int cr = (col >> 11) & 0x1F, cg = (col >> 5) & 0x3F, cb = col & 0x1F;
+  for (int y = 0; y < h; y++) {
+    int py = y0 + y;
+    if (py < 0 || py >= H) continue;
+    for (int x = 0; x < w; x++) {
+      int px = x0 + x, k = a[y * w + x];
+      if (px < 0 || px >= W || k == 0) continue;
+      uint16_t &d = buf[py * W + px];
+      int dr = (d >> 11) & 0x1F, dg = (d >> 5) & 0x3F, db = d & 0x1F;
+      dr += ((cr - dr) * k) / 255;
+      dg += ((cg - dg) * k) / 255;
+      db += ((cb - db) * k) / 255;
+      d = (uint16_t)((dr << 11) | (dg << 5) | db);
+    }
+  }
+}
+
+void textC(int y, const GFXfont *f, uint16_t col, const std::string &s) { text((W - textW(f, s)) / 2, y, f, col, s); }
+
+// Startup / waiting screen: the X at 56 px (brand kit minimum is about 50 px here), name, status.
+void drawListening(const Model &m) {
+  logo((W - kXrpLogo56W) / 2, 10, kXrpLogo56W, kXrpLogo56H, kXrpLogo56, kInk);
+  textC(96, &FreeSansBold12pt7b, kInk, "XRP Ticker");
+  // A running timer, so the wait for the ticker's next send (up to its interval) never looks like a hang.
+  char b[40];
+  unsigned s = (unsigned)m.listenS;
+  bool late = s >= 10 * 60;
+  snprintf(b, sizeof(b), "%s  %u:%02u", late ? "Nothing heard yet" : "Waiting for the ticker", s / 60, s % 60);
+  textC(122, &FreeSans9pt7b, late ? kWarn : kUp, b);
+}
+
 void drawMessage(const char *title, const std::string &a, const std::string &b, uint16_t col) {
   text(6, 20, &FreeSansBold12pt7b, kInk, "XRP Ticker");
   text(6, 56, &FreeSansBold12pt7b, col, title);
@@ -138,7 +174,18 @@ void drawAlert(const Model &m) {
   const GFXfont *bf = &FreeSansBold24pt7b;
   if (textW(bf, m.alert.big) > W - 12) bf = &FreeSansBold18pt7b;
   if (textW(bf, m.alert.big) > W - 12) bf = &FreeSansBold12pt7b;
-  text(6, 66, bf, kInk, m.alert.big);
+  // "25 XRP" -> "25" and the X symbol, when it fits.
+  const std::string unit = " XRP";
+  const std::string &big = m.alert.big;
+  bool xrp = big.size() > unit.size() && big.compare(big.size() - unit.size(), unit.size(), unit) == 0;
+  std::string num = xrp ? big.substr(0, big.size() - unit.size()) : big;
+  const GFXfont *nf = &FreeSansBold24pt7b;
+  if (xrp && 6 + textW(nf, num) + 10 + kXrpLogo36W <= W - 6) {
+    text(6, 66, nf, kInk, num);
+    logo(6 + textW(nf, num) + 10, 33, kXrpLogo36W, kXrpLogo36H, kXrpLogo36, kInk);
+  } else {
+    text(6, 66, bf, kInk, big);
+  }
   text(6, 98, &FreeSans9pt7b, kPaySub, m.alert.sub);
   text(6, 126, &FreeSans9pt7b, kPayInk, "via mesh  (press to close)");
 }
@@ -168,6 +215,6 @@ void screenDraw(const Model &m) {
   else if (m.mode == Model::Price && !m.state.pairs.empty()) drawPrice(m);
   else if (m.mode == Model::NoLink) drawMessage("Not set up", "Connect USB and paste the", "channel link on the setup page.", kWarn);
   else if (m.mode == Model::BadLink) drawMessage("Setup problem", m.status, "Open the setup page again.", kDown);
-  else drawMessage("Listening", m.radioText, "Waiting for the first price.", kUp);
+  else drawListening(m);
   g_tft.drawRGBBitmap(0, 0, g_c->getBuffer(), W, H);
 }

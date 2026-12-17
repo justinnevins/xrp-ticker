@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+### Added
+- The XRP symbol on the screens. The ticker's startup screen shows the X beside the name, and a new "Logo" view shows the X beside a short price, pair and 24 hour change. Turn the Logo view on under Views in Settings. It is off by default.
+- On the T114 display node, the startup screen shows the X and a running timer until the first price arrives, so the wait (up to the ticker's send interval) never looks like a hang. It turns amber after 10 minutes. Payment alerts show the amount next to the X.
+
+The X symbol comes from the XRPL Brand Kit. XRP Ticker is not affiliated with Ripple or the XRPL Foundation.
+
 ## 2.3.1
 
 ### Added

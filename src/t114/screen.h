@@ -14,6 +14,7 @@ struct Model {
   std::string radioText;        // "906.875 MHz  XRP"
   tf::State state;              // last State frame
   uint32_t ageS = 0;            // seconds since that frame
+  uint32_t listenS = 0;         // Listening: seconds since the radio came up
   bool stale = false;
   int shown = 0;                // pair index on screen
   std::vector<float> spark;     // history of the shown pair, oldest first

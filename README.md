@@ -9,7 +9,7 @@ Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3. Set it up in your
 XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) (ESP32-S3 with a built-in OLED). It reads prices straight from the XRP Ledger decentralized exchange and shows them on the screen.
 
 - Track up to 4 pairs, such as XRP/USD, XRP/RLUSD and XRP/SOLO. Add any issued currency.
-- Views: price, 24 hour chart, wallet portfolio and network stats.
+- Views: price, 24 hour chart, wallet portfolio, network stats and an optional logo view with the XRP symbol.
 - The screen inverts when the price moves past your alert threshold.
 - Falls back to the AMM pool price when the order book is empty.
 - Switches to a backup node if your node goes down.

@@ -14,6 +14,7 @@
 #include "net.h"
 #include "price_engine.h"
 #include "state.h"
+#include "xrp_logo.h"
 
 extern "C" {
 #include "qrcode.h"
@@ -137,7 +138,7 @@ static bool viewInList(const String &v) {
   return false;
 }
 
-static bool isRotating(const String &v) { return v == "ticker" || v == "chart"; }
+static bool isRotating(const String &v) { return v == "ticker" || v == "chart" || v == "logo"; }
 
 // Must hold the state lock. Returns the effective shown index.
 static int clampShown() {
@@ -328,6 +329,35 @@ static void drawPortfolio(const Frame &f, bool wifiUp) {
   String v = price::has(f.mid) ? f.symbol + fmtNum(f.portfolioXrp * f.mid, f.decimals > 2 ? 2 : f.decimals) : String("--");
   text(64, 26, fitFont(v, 128), TEXT_ALIGN_CENTER, v);
   if (price::has(f.mid)) drawCentered(53, "@ " + priceStr(f, f.mid));
+}
+
+// Calm view: the X on the left, short price, pair and change on the right.
+static void drawLogoView(const Frame &f, bool wifiUp) {
+  display.drawXbm(2, 12, kXrpLogo40W, kXrpLogo40H, kXrpLogo40);
+  const int right = 127, maxW = 127 - (2 + kXrpLogo40W + 10);  // 0.25x clear space
+  if (!price::has(f.mid)) {
+    text(right, 20, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, (f.mode == Mode::Connecting || !wifiUp) ? "NO WIFI" : "...");
+    text(right, 36, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, f.label);
+    return;
+  }
+  // Drop decimals (down to 2) before dropping to a smaller font, so the price stays big.
+  String p;
+  const uint8_t *font = ArialMT_Plain_10;
+  int minD = f.decimals < 2 ? f.decimals : 2;
+  for (int d = f.decimals;; d--) {
+    p = f.symbol + fmtNum(f.mid, d);
+    font = fitFont(p, maxW);
+    if (font == ArialMT_Plain_24 || d <= minD) break;
+  }
+  text(right, font == ArialMT_Plain_24 ? 6 : 10, font, TEXT_ALIGN_RIGHT, p);
+  text(right, 36, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, f.label);
+  String ch = "-- 0.00%";
+  if (price::has(f.pct) && fabs(f.pct) >= 0.005) {
+    char b[24];
+    snprintf(b, sizeof(b), "%c %.2f%%", f.pct > 0 ? '^' : 'v', fabs(f.pct));
+    ch = b;
+  }
+  text(right, 48, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, ch);
 }
 
 static String fitRow(String host, const String &suffix, bool trimHost) {
@@ -571,8 +601,15 @@ void displayBegin() {
 void displaySplash() {
   display.clear();
   display.setColor(WHITE);
-  text(64, 14, ArialMT_Plain_16, TEXT_ALIGN_CENTER, String("XRP Ticker ") + FW_VERSION);
-  text(64, 42, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "Hold PRG to reset");
+  // X at 48 px (brand kit minimum is about 31 px on this panel), 0.25x clear space, text right.
+  display.drawXbm(2, 8, kXrpLogo48W, kXrpLogo48H, kXrpLogo48);
+  const int x = 2 + kXrpLogo48W + 12;
+  text(x, 8, ArialMT_Plain_16, TEXT_ALIGN_LEFT, "XRP");
+  text(x, 25, ArialMT_Plain_16, TEXT_ALIGN_LEFT, "Ticker");
+  String v = String("v") + FW_VERSION;
+  display.setFont(ArialMT_Plain_10);
+  if (display.getStringWidth(v) > 128 - x && v.indexOf('-') > 0) v = v.substring(0, v.indexOf('-')) + "+";
+  text(x, 46, ArialMT_Plain_10, TEXT_ALIGN_LEFT, v);
   flush();
   gSplashShown = true;
 }
@@ -672,6 +709,8 @@ void displayLoop() {
     drawPortfolio(f, wifiUp);
   } else if (f.view == "network") {
     drawNetwork(f, wifiUp);
+  } else if (f.view == "logo") {
+    drawLogoView(f, wifiUp);
   } else {
     drawTicker(f, wifiUp);
   }

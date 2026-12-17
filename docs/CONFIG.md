@@ -67,7 +67,7 @@ Each error message below is exactly what the device returns.
 | `price_source` | `auto`, `book` or `amm` | Price source must be auto, book or amm |
 | `rotate_s` | 0 (off) or 5 to 3600. Seconds between pairs | Rotation must be off or 5-3600 seconds |
 | `min_refresh_s` | 2 to 60 | Refresh must be 2-60 seconds |
-| `views` | One or more of `ticker`, `chart`, `portfolio`, `network`. No repeats. Order is the tap order | Pick at least one view |
+| `views` | One or more of `ticker`, `chart`, `portfolio`, `network`, `logo`. No repeats. Order is the tap order. `logo` shows the XRP symbol beside a short price | Pick at least one view |
 | `wallets` | 0 to 10 classic addresses | Wallet is not a valid XRPL address |
 | `alerts.pct` | 0 (off) or 0.1 to 50 | Alert must be off or 0.1-50% |
 | `alerts.window_min` | 1 to 60 | Window must be 1-60 minutes |

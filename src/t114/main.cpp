@@ -41,6 +41,7 @@ mesh::Link g_link;
 
 Model g_m;
 uint32_t g_stateAtMs = 0;
+uint32_t g_listenAtMs = 0;  // when the radio came up, for the wait timer
 uint32_t g_alertUntilMs = 0;
 bool g_dirty = true;
 uint32_t g_drawnAtMs = 0;
@@ -131,6 +132,7 @@ void radioApply() {
   snprintf(b, sizeof(b), "%.3f MHz  %s", (double)r.freqMHz, g_link.ch.name.c_str());
   g_m.radioText = b;
   g_m.mode = Model::Listening;
+  g_listenAtMs = millis();
   g_dirty = true;
   xlog(String("listening ") + b + " " + r.presetName.c_str());
 }
@@ -319,6 +321,11 @@ void refreshModel() {
     g_m.alertOn = false;
     digitalWrite(PIN_LED1, HIGH);
     g_dirty = true;
+  }
+  if (g_m.mode == Model::Listening) {
+    uint32_t s = (now - g_listenAtMs) / 1000;
+    if (s != g_m.listenS) g_dirty = true;  // the wait timer ticks once a second
+    g_m.listenS = s;
   }
   if (g_m.mode == Model::Price) {
     g_m.ageS = (now - g_stateAtMs) / 1000;
