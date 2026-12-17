@@ -114,7 +114,12 @@ void textC(int y, const GFXfont *f, uint16_t col, const std::string &s) { text((
 void drawListening(const Model &m) {
   logo((W - kXrpLogo56W) / 2, 10, kXrpLogo56W, kXrpLogo56H, kXrpLogo56, kInk);
   textC(96, &FreeSansBold12pt7b, kInk, "XRP Ticker");
-  textC(122, &FreeSans9pt7b, kUp, m.radioText.empty() ? std::string("Listening for the ticker...") : m.radioText);
+  // A running timer, so the wait for the ticker's next send (up to its interval) never looks like a hang.
+  char b[40];
+  unsigned s = (unsigned)m.listenS;
+  bool late = s >= 10 * 60;
+  snprintf(b, sizeof(b), "%s  %u:%02u", late ? "Nothing heard yet" : "Waiting for the ticker", s / 60, s % 60);
+  textC(122, &FreeSans9pt7b, late ? kWarn : kUp, b);
 }
 
 void drawMessage(const char *title, const std::string &a, const std::string &b, uint16_t col) {
