@@ -8,6 +8,12 @@
 
 The X symbol comes from the XRPL Brand Kit. XRP Ticker is not affiliated with Ripple or the XRPL Foundation.
 
+## 2.3.1
+
+### Added
+- T114 setup page on the installer site (`t114.html`). Connect the T114 over USB in Chrome or Edge, paste the channel link, flip the screen, see what it hears, and put it in update mode. No serial terminal needed.
+- T114 guide in `docs/T114.md`, and the `mesh` settings in the config reference.
+
 ## 2.3.0
 
 ### Added
