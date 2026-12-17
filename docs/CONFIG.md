@@ -34,6 +34,7 @@ This is the default config. Defaults apply when flash holds no config (first boo
   "wallets": [],
   "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
   "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
+  "mesh": { "url": "", "every_min": 15, "payments": true, "data_min": 0 },
   "display": {
     "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
@@ -77,6 +78,10 @@ Each error message below is exactly what the device returns.
 | `payments.min_xrp` | 0 or more. XRP payments below this are ignored (spam dust) | Minimum must be 0 or more XRP |
 | `payments.timeout_s` | 0 to 3600. 0 = stays until PRG | Close after must be 0 (wait for PRG) to 3600 seconds |
 | `payments.led` | true or false | Must be on or off |
+| `mesh.url` | Empty (off) or a Meshtastic share link holding exactly one private channel. Secret: masked on read | (reason from the link check) |
+| `mesh.every_min` | 5 to 1440. Minutes between price text lines | Send every 5 to 1440 minutes |
+| `mesh.payments` | true or false. Also send payments received | Must be on or off |
+| `mesh.data_min` | 0 (off) or 2 to 60. Minutes between data frames for display nodes (see [T114.md](T114.md)) | Display feed must be off (0) or every 2 to 60 minutes |
 | `display.brightness` | 1 to 255 | Brightness must be 1-255 |
 | `display.flip` | true or false | Must be on or off |
 | `display.shift` | true or false. Moves the picture 1 pixel every 5 minutes | Must be on or off |
