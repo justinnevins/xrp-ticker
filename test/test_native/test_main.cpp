@@ -11,6 +11,7 @@
 #include "price_engine.h"
 #include "aes_lite.h"
 #include "mesh_proto.h"
+#include "ticker_frame.h"
 
 void setUp() {}
 void tearDown() {}
@@ -587,6 +588,140 @@ void test_cfg_mesh() {
   TEST_ASSERT_EQUAL(2, (int)errs.size());
 }
 
+// ---------- ticker data frames + receive decode ----------
+
+void test_frame_state_roundtrip() {
+  tf::State st;
+  st.time = 1797529510;
+  st.seq = 513;
+  st.everyMin = 5;
+  tf::Pair a;
+  a.label = "XRP/RLUSD";
+  a.decimals = 4;
+  a.mid = 0.7575f;
+  a.hasChange = true;
+  a.changePct = 3.21f;
+  a.hours = 24;
+  a.hasRange = true;
+  a.hi = 0.7692f;
+  a.lo = 0.7148f;
+  tf::Pair b;
+  b.label = "XRP/USD";
+  b.mid = 0.7746f;
+  b.hasChange = true;
+  b.changePct = -12.345f;
+  b.hours = 6;
+  tf::Pair c;
+  c.label = "XRP/USDC";
+  c.mid = 0.7577f;
+  st.pairs = {a, b, c};
+  auto v = tf::encode(st);
+  TEST_ASSERT_TRUE(v.size() < 100);
+  tf::State o;
+  tf::Alert al;
+  TEST_ASSERT_EQUAL(tf::kState, tf::decode(v.data(), v.size(), o, al));
+  TEST_ASSERT_EQUAL_UINT32(1797529510u, o.time);
+  TEST_ASSERT_EQUAL(513, o.seq);
+  TEST_ASSERT_EQUAL(5, o.everyMin);
+  TEST_ASSERT_EQUAL(3, (int)o.pairs.size());
+  TEST_ASSERT_EQUAL_STRING("XRP/RLUSD", o.pairs[0].label.c_str());
+  TEST_ASSERT_EQUAL_FLOAT(0.7575f, o.pairs[0].mid);
+  TEST_ASSERT_TRUE(o.pairs[0].hasChange && o.pairs[0].hasRange);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.21f, o.pairs[0].changePct);
+  TEST_ASSERT_EQUAL(24, o.pairs[0].hours);
+  TEST_ASSERT_EQUAL_FLOAT(0.7148f, o.pairs[0].lo);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -12.35f, o.pairs[1].changePct);
+  TEST_ASSERT_FALSE(o.pairs[1].hasRange);
+  TEST_ASSERT_FALSE(o.pairs[2].hasChange);
+  // truncated and corrupted frames are rejected, never half-read
+  for (size_t n = 0; n < v.size(); n++) TEST_ASSERT_EQUAL(tf::kNone, tf::decode(v.data(), n, o, al));
+  auto bad = v;
+  bad[1] = 2;  // newer version
+  TEST_ASSERT_EQUAL(tf::kNone, tf::decode(bad.data(), bad.size(), o, al));
+  bad = v;
+  bad[2] = 9;  // unknown type
+  TEST_ASSERT_EQUAL(tf::kNone, tf::decode(bad.data(), bad.size(), o, al));
+}
+
+void test_frame_alert_roundtrip() {
+  tf::Alert a;
+  a.time = 7;
+  a.seq = 9;
+  a.kind = tf::kPayment;
+  a.title = "PAYMENT RECEIVED";
+  a.big = "250 XRP";
+  a.sub = std::string(60, 'x');  // cut to kMaxText
+  auto v = tf::encode(a);
+  tf::State s;
+  tf::Alert o;
+  TEST_ASSERT_EQUAL(tf::kAlert, tf::decode(v.data(), v.size(), s, o));
+  TEST_ASSERT_EQUAL(tf::kPayment, o.kind);
+  TEST_ASSERT_EQUAL_STRING("250 XRP", o.big.c_str());
+  TEST_ASSERT_EQUAL(40, (int)o.sub.size());
+}
+
+void test_mesh_decode_roundtrip() {
+  mesh::Link l;
+  std::string err;
+  TEST_ASSERT_TRUE(mesh::parseShareUrl(kL32, l, err));
+  // text packet from the sender decodes on the receiver
+  auto f = mesh::textPacket(0x7c5cca88, 0x12345678, l, "XRP 0.7575 +3.2%");
+  mesh::RxPacket p;
+  TEST_ASSERT_TRUE(mesh::decodePacket(f.data(), f.size(), l.ch, p));
+  TEST_ASSERT_EQUAL_HEX32(0x7c5cca88, p.from);
+  TEST_ASSERT_EQUAL_HEX32(0x12345678, p.id);
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFF, p.to);
+  TEST_ASSERT_EQUAL(mesh::kPortText, p.portnum);
+  TEST_ASSERT_EQUAL_STRING("XRP 0.7575 +3.2%", std::string(p.payload.begin(), p.payload.end()).c_str());
+  TEST_ASSERT_EQUAL(l.radio.hopLimit, p.hopLimit);
+  TEST_ASSERT_EQUAL(l.radio.hopLimit, p.hopStart);
+  // private-app data frame
+  tf::State st;
+  st.everyMin = 5;
+  tf::Pair a;
+  a.label = "XRP/USD";
+  a.mid = 0.5f;
+  st.pairs = {a};
+  auto d = mesh::dataPacket(1, 2, l, tf::kPort, tf::encode(st));
+  TEST_ASSERT_TRUE(mesh::decodePacket(d.data(), d.size(), l.ch, p));
+  TEST_ASSERT_EQUAL(tf::kPort, p.portnum);
+  tf::State o;
+  tf::Alert al;
+  TEST_ASSERT_EQUAL(tf::kState, tf::decode(p.payload.data(), p.payload.size(), o, al));
+  TEST_ASSERT_EQUAL_FLOAT(0.5f, o.pairs[0].mid);
+  // another channel's hash, a wrong key, and short frames are rejected
+  mesh::Link other;
+  TEST_ASSERT_TRUE(mesh::parseShareUrl(kL16, other, err));
+  TEST_ASSERT_FALSE(mesh::decodePacket(f.data(), f.size(), other.ch, p));
+  mesh::Channel wrong = l.ch;
+  wrong.key[0] ^= 1;
+  int ok = 0;
+  for (uint32_t id = 1; id <= 50; id++) {
+    auto g = mesh::textPacket(5, id, l, "XRP 0.7575 +3.2% H0.7692 L0.7148");
+    if (mesh::decodePacket(g.data(), g.size(), wrong, p)) ok++;
+  }
+  TEST_ASSERT_TRUE(ok <= 2);
+  TEST_ASSERT_FALSE(mesh::decodePacket(f.data(), 16, l.ch, p));
+}
+
+void test_cfg_mesh_data_min() {
+  JsonDocument stored, in, out;
+  cfgDefaults(stored);
+  std::vector<CfgError> errs;
+  Config c;
+  cfgToStruct(stored.as<JsonVariantConst>(), c);
+  TEST_ASSERT_EQUAL(0, c.meshDataMin);
+  in["mesh"]["data_min"] = 5;
+  TEST_ASSERT_TRUE(cfgMerge(stored.as<JsonVariantConst>(), in.as<JsonVariantConst>(), out, errs));
+  cfgToStruct(out.as<JsonVariantConst>(), c);
+  TEST_ASSERT_EQUAL(5, c.meshDataMin);
+  for (int bad : {1, 61, -1}) {
+    JsonDocument b, o;
+    b["mesh"]["data_min"] = bad;
+    TEST_ASSERT_FALSE(cfgMerge(stored.as<JsonVariantConst>(), b.as<JsonVariantConst>(), o, errs));
+  }
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_currency_usd_kept);
@@ -619,5 +754,9 @@ int main(int, char **) {
   RUN_TEST(test_mesh_packet_matches_reference);
   RUN_TEST(test_mesh_price_line);
   RUN_TEST(test_cfg_mesh);
+  RUN_TEST(test_frame_state_roundtrip);
+  RUN_TEST(test_frame_alert_roundtrip);
+  RUN_TEST(test_mesh_decode_roundtrip);
+  RUN_TEST(test_cfg_mesh_data_min);
   return UNITY_END();
 }

@@ -87,7 +87,7 @@ void showPayment(const payment::Pay &p, bool test) {
     String line = "Payment " + big;
     if (sub.startsWith("= ")) line += " " + sub;
     if (!p.from.empty()) line += " from " + shortAddr(p.from);
-    meshPayment(line);
+    meshPayment(line, big, sub);
   }
   xlog("payment %s from %s", big.c_str(), p.from.c_str());
 }

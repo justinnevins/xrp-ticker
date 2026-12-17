@@ -1,4 +1,4 @@
-// Meshtastic broadcast over the Heltec V3's SX1262. See mesh.h and mesh_proto.h.
+// Meshtastic broadcast over the Heltec V3's SX1262. See mesh.h, mesh_proto.h and ticker_frame.h.
 #include "mesh.h"
 
 #include <RadioLib.h>
@@ -8,8 +8,10 @@
 #include <math.h>
 
 #include "mesh_proto.h"
+#include "net.h"
 #include "serial_cmd.h"
 #include "state.h"
+#include "ticker_frame.h"
 
 namespace {
 
@@ -23,8 +25,12 @@ const uint32_t kFirstPriceS = 60;            // after the channel comes up
 const uint32_t kNodeInfoEveryS = 3 * 3600;
 const uint32_t kNodeInfoFirstS = 10;
 
+// Queued sends. A Text message goes out as a text line; an Alert as a ticker data frame.
 struct Msg {
+  enum Kind : uint8_t { Text, Alert } kind = Text;
   char text[mesh::kMaxText + 1];
+  char big[tf::kMaxText + 1];
+  char sub[tf::kMaxText + 1];
 };
 
 QueueHandle_t g_q = nullptr;
@@ -99,8 +105,12 @@ uint32_t packetId() {
   return id;
 }
 
-// Builds the price line from the live pairs; "" while no pair has a price.
-std::string buildPriceLine() {
+uint16_t g_seq = 0;
+
+uint32_t unixNow() { return netTimeValid() ? (uint32_t)time(nullptr) : 0; }
+
+// Quotes for the live pairs; empty while no pair has a price.
+std::vector<mesh::Quote> buildQuotes() {
   std::vector<mesh::Quote> qs;
   StateGuard g;
   for (int i = 0; i < g_state.pairCount && i < (int)g_cfg.pairs.size(); i++) {
@@ -126,24 +136,47 @@ std::string buildPriceLine() {
     }
     qs.push_back(q);
   }
-  return mesh::priceLine(qs);
+  return qs;
+}
+
+std::vector<uint8_t> stateFrame(const std::vector<mesh::Quote> &qs, int everyMin) {
+  tf::State st;
+  st.time = unixNow();
+  st.seq = ++g_seq;
+  st.everyMin = (uint8_t)everyMin;
+  for (const mesh::Quote &q : qs) {
+    if (st.pairs.size() >= tf::kMaxPairs) break;
+    tf::Pair p;
+    p.label = q.label;
+    p.decimals = (uint8_t)(q.decimals < 0 ? 0 : (q.decimals > 8 ? 8 : q.decimals));
+    p.mid = (float)q.mid;
+    p.hasChange = q.hours > 0;
+    p.changePct = (float)q.changePct;
+    p.hours = (uint8_t)q.hours;
+    p.hasRange = q.hi > 0 && q.lo > 0;
+    p.hi = (float)q.hi;
+    p.lo = (float)q.lo;
+    st.pairs.push_back(p);
+  }
+  return tf::encode(st);
 }
 
 void task(void *) {
   std::string curUrl;
   mesh::Link link;
   bool up = false;
-  uint32_t upAtS = 0, nextPriceS = 0, nextInfoS = 0;
+  uint32_t upAtS = 0, nextPriceS = 0, nextInfoS = 0, nextDataS = 0;
   uint32_t hourStartS = 0, hourAirMs = 0;
   Msg m;
 
   for (;;) {
     std::string url, name;
-    int everyMin;
+    int everyMin, dataMin;
     {
       StateGuard g;
       url = g_cfg.meshUrl;
       everyMin = g_cfg.meshEveryMin;
+      dataMin = g_cfg.meshDataMin;
       name = g_cfg.name;
     }
     if (url != curUrl) {
@@ -165,6 +198,7 @@ void task(void *) {
           upAtS = nowS();
           nextPriceS = upAtS + kFirstPriceS;
           nextInfoS = upAtS + kNodeInfoFirstS;
+          nextDataS = upAtS + kFirstPriceS;
           setStatus(true, true, "", link.radio.freqMHz);
           xlog("mesh on %s %.3f MHz %s ch=%s", link.radio.regionName.c_str(), link.radio.freqMHz,
                link.radio.presetName.c_str(), link.ch.name.c_str());
@@ -185,9 +219,28 @@ void task(void *) {
 
     std::vector<uint8_t> frame;
     String what;
-    if (got) {
+    if (got && m.kind == Msg::Alert) {
+      tf::Alert a;
+      a.time = unixNow();
+      a.seq = ++g_seq;
+      a.kind = tf::kPayment;
+      a.title = m.text;
+      a.big = m.big;
+      a.sub = m.sub;
+      frame = mesh::dataPacket(g_nodeNum, packetId(), link, tf::kPort, tf::encode(a));
+      what = String("Display alert: ") + m.big;
+    } else if (got) {
       frame = mesh::textPacket(g_nodeNum, packetId(), link, m.text);
       what = m.text;
+    } else if (dataMin > 0 && (int32_t)(now - nextDataS) >= 0) {
+      std::vector<mesh::Quote> qs = buildQuotes();
+      if (qs.empty()) {
+        nextDataS = now + 30;  // no price yet
+        continue;
+      }
+      nextDataS = now + (uint32_t)dataMin * 60;
+      frame = mesh::dataPacket(g_nodeNum, packetId(), link, tf::kPort, stateFrame(qs, dataMin));
+      what = "";  // keep the last text line on the status card
     } else if ((int32_t)(now - nextInfoS) >= 0) {
       nextInfoS = now + kNodeInfoEveryS;
       std::string longName = name.empty() ? "XRP Ticker" : "XRP Ticker " + name;
@@ -196,7 +249,7 @@ void task(void *) {
                                 mesh::encodeData(mesh::kPortNodeInfo,
                                                  mesh::encodeUser(g_nodeNum, longName, "XRPT", mesh::kHwHeltecV3)));
     } else if ((int32_t)(now - nextPriceS) >= 0) {
-      std::string line = buildPriceLine();
+      std::string line = mesh::priceLine(buildQuotes());
       if (line.empty()) {
         nextPriceS = now + 30;  // no price yet
         continue;
@@ -221,6 +274,17 @@ bool enqueue(const String &text) {
   if (!g_q) return false;
   Msg m;
   strlcpy(m.text, text.c_str(), sizeof(m.text));
+  m.big[0] = m.sub[0] = 0;
+  return xQueueSend(g_q, &m, 0) == pdTRUE;
+}
+
+bool enqueueAlert(const String &title, const String &big, const String &sub) {
+  if (!g_q) return false;
+  Msg m;
+  m.kind = Msg::Alert;
+  strlcpy(m.text, title.c_str(), tf::kMaxText + 1);
+  strlcpy(m.big, big.c_str(), sizeof(m.big));
+  strlcpy(m.sub, sub.c_str(), sizeof(m.sub));
   return xQueueSend(g_q, &m, 0) == pdTRUE;
 }
 
@@ -231,17 +295,20 @@ void meshBegin() {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   g_nodeNum = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
   g_stMx = xSemaphoreCreateMutex();
-  g_q = xQueueCreate(4, sizeof(Msg));
+  g_q = xQueueCreate(6, sizeof(Msg));
   xTaskCreatePinnedToCore(task, "mesh", 6144, nullptr, 1, nullptr, 1);
 }
 
-void meshPayment(const String &text) {
-  bool on;
+void meshPayment(const String &text, const String &big, const String &sub) {
+  bool on, feed;
   {
     StateGuard g;
     on = !g_cfg.meshUrl.empty() && g_cfg.meshPayments;
+    feed = g_cfg.meshDataMin > 0;
   }
-  if (on) enqueue(text);
+  if (!on) return;
+  if (feed) enqueueAlert("PAYMENT RECEIVED", big, sub);
+  enqueue(text);
 }
 
 bool meshTest() {

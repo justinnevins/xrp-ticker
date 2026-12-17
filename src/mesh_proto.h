@@ -1,5 +1,5 @@
-// Send-only Meshtastic wire format: channel share links, radio settings, and encrypted
-// text and node-info packets. Written from the public protocol docs (meshtastic.org).
+// Meshtastic wire format: channel share links, radio settings, encrypted text, node-info and
+// private-app packets, and decoding of received packets on one channel. Written from the public protocol docs (meshtastic.org).
 // Pure C++, unit tested on the host.
 #pragma once
 #include <stdint.h>
@@ -58,6 +58,22 @@ const uint32_t kBroadcast = 0xFFFFFFFFu;
 // Full radio frame: 16-byte header + AES-CTR encrypted Data. Broadcast, no ack.
 std::vector<uint8_t> buildPacket(uint32_t from, uint32_t packetId, const Channel &ch, uint8_t hopLimit,
                                  const std::vector<uint8_t> &data);
+
+// Received frame, decrypted. portnum and payload come from the Data protobuf.
+struct RxPacket {
+  uint32_t to = 0, from = 0, id = 0;
+  uint8_t hopLimit = 0, hopStart = 0;
+  uint32_t portnum = 0;
+  std::vector<uint8_t> payload;
+};
+
+// Decodes a raw radio frame sent on channel ch. Returns false when the frame is too short,
+// belongs to another channel (hash mismatch), or does not decrypt to a Data protobuf.
+bool decodePacket(const uint8_t *frame, size_t len, const Channel &ch, RxPacket &out);
+
+// Private-app frame helper (ticker data frames, see ticker_frame.h).
+std::vector<uint8_t> dataPacket(uint32_t from, uint32_t packetId, const Link &l, uint32_t portnum,
+                                const std::vector<uint8_t> &payload);
 
 // Text frame helper.
 std::vector<uint8_t> textPacket(uint32_t from, uint32_t packetId, const Link &l, const std::string &text);

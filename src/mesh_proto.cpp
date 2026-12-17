@@ -1,4 +1,4 @@
-// Send-only Meshtastic wire format. See mesh_proto.h.
+// Meshtastic wire format. See mesh_proto.h.
 #include "mesh_proto.h"
 
 #include <math.h>
@@ -10,7 +10,7 @@
 namespace mesh {
 namespace {
 
-// ---------- protobuf reading (only what a ChannelSet needs) ----------
+// ---------- protobuf reading (ChannelSet and Data) ----------
 
 struct Reader {
   const uint8_t *p, *end;
@@ -386,6 +386,50 @@ std::vector<uint8_t> buildPacket(uint32_t from, uint32_t packetId, const Channel
   f.insert(f.end(), data.begin(), data.end());
   aes::ctr(ch.key.data(), ch.key.size(), nonce, f.data() + off, data.size());
   return f;
+}
+
+bool decodePacket(const uint8_t *f, size_t len, const Channel &ch, RxPacket &out) {
+  const size_t kHdr = 16;
+  if (len <= kHdr || f[13] != ch.hash || ch.key.empty()) return false;
+  auto rd32 = [&](size_t o) {
+    return (uint32_t)f[o] | ((uint32_t)f[o + 1] << 8) | ((uint32_t)f[o + 2] << 16) | ((uint32_t)f[o + 3] << 24);
+  };
+  RxPacket p;
+  p.to = rd32(0);
+  p.from = rd32(4);
+  p.id = rd32(8);
+  p.hopLimit = f[12] & 7;
+  p.hopStart = (f[12] >> 5) & 7;
+  uint8_t nonce[16] = {0};
+  for (int i = 0; i < 4; i++) nonce[i] = (uint8_t)(p.id >> (8 * i));
+  for (int i = 0; i < 4; i++) nonce[8 + i] = (uint8_t)(p.from >> (8 * i));
+  std::vector<uint8_t> data(f + kHdr, f + len);
+  if (!aes::ctr(ch.key.data(), ch.key.size(), nonce, data.data(), data.size())) return false;
+  Reader r{data.data(), data.data() + data.size()};
+  bool havePort = false;
+  while (r.more()) {
+    uint64_t tag = r.varint();
+    uint32_t fld = (uint32_t)(tag >> 3), wt = (uint32_t)(tag & 7);
+    if (fld == 1 && wt == 0) {
+      p.portnum = (uint32_t)r.varint();
+      havePort = true;
+    } else if (fld == 2 && wt == 2) {
+      const uint8_t *b;
+      size_t n;
+      if (r.bytes(b, n)) p.payload.assign(b, b + n);
+    } else {
+      r.skip(wt);
+    }
+  }
+  // A wrong key on a hash collision decrypts to noise; that almost never parses cleanly.
+  if (!r.ok || !havePort || p.portnum == 0) return false;
+  out = p;
+  return true;
+}
+
+std::vector<uint8_t> dataPacket(uint32_t from, uint32_t packetId, const Link &l, uint32_t portnum,
+                                const std::vector<uint8_t> &payload) {
+  return buildPacket(from, packetId, l.ch, l.radio.hopLimit, encodeData(portnum, payload));
 }
 
 std::vector<uint8_t> textPacket(uint32_t from, uint32_t packetId, const Link &l, const std::string &text) {
