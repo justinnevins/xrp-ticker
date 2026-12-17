@@ -185,15 +185,22 @@ String subscribeRequest(uint32_t id, const std::string &payAddr) {
 
 // Starts the connection described by nu. The library's own reconnect is switched off once the first
 // loop() call has made the connection attempt (the first attempt needs an interval of 0).
+//
+// TLS goes through beginSslWithClientKey() with no client cert or key on purpose: WebSocketsClient
+// 2.7.2 never initializes _client_cert/_client_key, so on a heap or stack object they hold garbage.
+// When both were non-zero, NetworkClientSecure tried to parse that garbage as a client certificate
+// during a verified connect (2.4.0 "LoadProhibited" in strlen at ssl_client.cpp:281; the earlier
+// "Cache error" in mbedtls_x509_crt_parse fits too). Passing nullptr sets both fields.
 void beginWs(WebSocketsClient &ws, const NodeUrl &nu, bool insecure, NodeTls &tls) {
   if (!nu.tls) {
     ws.begin(nu.host.c_str(), nu.port, nu.path.c_str());
     tls = NodeTls::None;
   } else if (insecure) {
-    ws.beginSSL(nu.host.c_str(), nu.port, nu.path.c_str());
+    // No CA, no bundle and no fingerprint: the library calls setInsecure().
+    ws.beginSslWithClientKey(nu.host.c_str(), nu.port, nu.path.c_str(), nullptr, nullptr, nullptr);
     tls = NodeTls::Unverified;
   } else {
-    ws.beginSslWithCA(nu.host.c_str(), nu.port, nu.path.c_str(), XRPT_CA_BUNDLE);
+    ws.beginSslWithClientKey(nu.host.c_str(), nu.port, nu.path.c_str(), XRPT_CA_BUNDLE, nullptr, nullptr);
     tls = NodeTls::Verified;
   }
   ws.setReconnectInterval(0);
