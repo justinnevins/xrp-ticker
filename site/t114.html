@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRP Ticker - T114 display node</title>
+<meta name="description" content="Set up a Heltec Mesh Node T114 as a color XRP Ticker display, in your browser over USB.">
+<style>
+:root {
+  --bg: #0b0e11; --surface: #151a21; --surface-2: #1d242d; --border: #2a333e;
+  --text: #e6edf3; --muted: #8b98a5;
+  --primary: #23c4ff; --primary-ink: #001019;
+  --success: #3ccf91; --warning: #f5b544; --danger: #ff5c5c;
+  --radius: 10px; --radius-sm: 6px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --fs-xs: 0.75rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem; --fs-2xl: 2.5rem;
+  --maxw: 720px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--fs-md); line-height: 1.5; }
+main, footer { max-width: var(--maxw); margin: 0 auto; padding: var(--space-5); }
+a { color: var(--primary); }
+a:focus-visible, summary:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+h1 { font-size: var(--fs-2xl); margin: var(--space-5) 0 var(--space-2); line-height: 1.15; }
+h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-3); }
+.lead { color: var(--muted); font-size: var(--fs-lg); margin: 0 0 var(--space-5); }
+.hero img { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); margin-top: var(--space-5); }
+ol { margin: 0 0 var(--space-5); padding-left: var(--space-5); }
+li { margin-bottom: var(--space-2); }
+.install { margin: var(--space-4) 0; }
+.install button, .install a.btn {
+  height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm);
+  background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer;
+}
+.warn { color: var(--warning); font-size: var(--fs-sm); margin: 0; }
+.note { color: var(--muted); font-size: var(--fs-sm); margin: var(--space-3) 0 0; }
+.unsupported { color: var(--muted); font-size: var(--fs-sm); }
+details { margin-top: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4) var(--space-5); }
+summary { cursor: pointer; font-weight: 600; }
+details ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); }
+code { font-family: var(--mono); font-size: var(--fs-sm); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px var(--space-2); }
+footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var(--border); margin-top: var(--space-6); display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-3) 0; }
+button.b { height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer; }
+button.s { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+button:disabled { opacity: .5; cursor: default; }
+input[type=text] { width: 100%; height: 40px; padding: 0 var(--space-3); background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; font-size: 16px; }
+.msg { font-size: var(--fs-sm); color: var(--muted); min-height: 1.5em; margin: var(--space-2) 0 0; }
+.msg.ok { color: var(--success); } .msg.err { color: var(--danger); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--fs-sm); }
+dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>T114 display node</h1>
+  <p class="lead">A second, color screen for your XRP Ticker. It hears prices over the LoRa mesh. Set it up here over USB.</p>
+
+  <section class="card" aria-labelledby="fw-h">
+    <h2 id="fw-h">1. Install the firmware</h2>
+    <ol>
+      <li>Download <a href="https://github.com/justinnevins/xrp-ticker/releases/latest/download/xrp-ticker-t114.uf2">xrp-ticker-t114.uf2</a></li>
+      <li>Plug the T114 into USB and press its reset button twice quickly. A drive appears.</li>
+      <li>Copy the file onto that drive. The T114 restarts and shows "Not set up".</li>
+    </ol>
+    <p class="note">This replaces Meshtastic on the T114. Back up its Meshtastic settings first if you want them later.</p>
+  </section>
+
+  <section class="card" aria-labelledby="set-h">
+    <h2 id="set-h">2. Connect and paste the channel link</h2>
+    <p class="row"><button class="b" id="connect" type="button">Connect</button><span id="port" class="note" style="margin:0"></span></p>
+    <p id="unsupported" class="warn" hidden>Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</p>
+    <label for="url">Channel link (the same one your ticker uses)</label>
+    <input type="text" id="url" spellcheck="false" autocomplete="off" placeholder="https://meshtastic.org/e/#...">
+    <p class="row"><button class="b" id="save" type="button" disabled>Save</button><button class="b s" id="flip" type="button" disabled>Flip screen</button><button class="b s" id="dfu" type="button" disabled>Update mode</button><button class="b s" id="refresh" type="button" disabled>Refresh</button></p>
+    <p id="msg" class="msg" role="status"></p>
+    <p class="note">The link holds your channel key. This page sends it to the T114 over USB only. It never leaves your computer.</p>
+    <dl id="info" hidden></dl>
+  </section>
+
+  <section class="card" aria-labelledby="feed-h">
+    <h2 id="feed-h">3. Turn on the feed</h2>
+    <p>On your ticker's settings page, open Alerts, then the Meshtastic card. Set <b>Feed display nodes every (minutes)</b> to 5 and save. The price appears on the T114 within one interval.</p>
+  </section>
+
+  <details>
+    <summary>Help</summary>
+    <ul>
+      <li>No port to pick? Use a USB data cable, and close other apps that use the port.</li>
+      <li>"NO DATA" on the T114: the ticker feed is off, or the T114 is out of range.</li>
+      <li>Update: press Update mode (or reset twice), then copy the new .uf2 to the drive.</li>
+      <li>Back to Meshtastic: press Update mode, then use the <a href="https://flasher.meshtastic.org/" rel="noopener">Meshtastic web flasher</a>.</li>
+      <li>Full guide: <a href="https://github.com/justinnevins/xrp-ticker/blob/main/docs/T114.md" rel="noopener">docs/T114.md</a></li>
+    </ul>
+  </details>
+  <p class="note"><a href="./">Back to the ticker installer</a></p>
+</main>
+<footer>
+  <a href="https://github.com/justinnevins/xrp-ticker" rel="noopener">GitHub</a>
+  <span>MIT license</span>
+</footer>
+<script src="t114.js"></script>
+</body>
+</html>
