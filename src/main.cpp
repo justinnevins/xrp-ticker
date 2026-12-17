@@ -8,6 +8,7 @@
 #include "display_ui.h"
 #include "improv.h"
 #include "jobs.h"
+#include "mesh.h"
 #include "net.h"
 #include "serial_cmd.h"
 #include "state.h"
@@ -79,6 +80,7 @@ void setup() {
   netBegin();
   xrplBegin();
   jobsBegin();
+  meshBegin();
   webBegin();
 }
 

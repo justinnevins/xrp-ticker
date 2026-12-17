@@ -9,6 +9,8 @@
 #include "currency.h"
 #include "payment.h"
 #include "price_engine.h"
+#include "aes_lite.h"
+#include "mesh_proto.h"
 
 void setUp() {}
 void tearDown() {}
@@ -439,6 +441,152 @@ void test_sparkline_points() {
   TEST_ASSERT_TRUE(pts[0] < pts[1]);
 }
 
+
+// ---------- AES + Meshtastic wire format ----------
+
+static std::vector<uint8_t> hexv(const char *h) {
+  std::vector<uint8_t> v;
+  for (size_t i = 0; h[i] && h[i + 1]; i += 2) v.push_back((uint8_t)std::stoi(std::string(h + i, 2), nullptr, 16));
+  return v;
+}
+static std::string hexs(const std::vector<uint8_t> &v) {
+  std::string s;
+  char b[3];
+  for (uint8_t x : v) {
+    snprintf(b, sizeof(b), "%02x", x);
+    s += b;
+  }
+  return s;
+}
+
+void test_aes_fips197() {
+  auto pt = hexv("00112233445566778899aabbccddeeff");
+  uint8_t out[16];
+  auto k128 = hexv("000102030405060708090a0b0c0d0e0f");
+  TEST_ASSERT_TRUE(aes::encryptBlock(k128.data(), 16, pt.data(), out));
+  TEST_ASSERT_EQUAL_STRING("69c4e0d86a7b0430d8cdb78070b4c55a", hexs(std::vector<uint8_t>(out, out + 16)).c_str());
+  auto k256 = hexv("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+  TEST_ASSERT_TRUE(aes::encryptBlock(k256.data(), 32, pt.data(), out));
+  TEST_ASSERT_EQUAL_STRING("8ea2b7ca516745bfeafc49904b496089", hexs(std::vector<uint8_t>(out, out + 16)).c_str());
+  TEST_ASSERT_FALSE(aes::encryptBlock(k128.data(), 24, pt.data(), out));
+}
+
+// Test links made with the Meshtastic Python protobufs; the keys are test values.
+static const char *kL32 =
+    "https://meshtastic.org/e/?add=true#CioSIBAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vGgZQcmljZXMSBggBOAFAAw";
+static const char *kL16 = "https://meshtastic.org/e/?add=true#ChoSEKChoqOkpaanqKmqq6ytrq8aBlRpY2tlchIICAEQBDgDQAQ";
+
+void test_mesh_parse_us_longfast() {
+  mesh::Link l;
+  std::string err;
+  TEST_ASSERT_TRUE_MESSAGE(mesh::parseShareUrl(kL32, l, err), err.c_str());
+  TEST_ASSERT_EQUAL_STRING("Prices", l.ch.name.c_str());
+  TEST_ASSERT_EQUAL(32, (int)l.ch.key.size());
+  TEST_ASSERT_EQUAL(62, l.ch.hash);
+  TEST_ASSERT_EQUAL_STRING("US", l.radio.regionName.c_str());
+  TEST_ASSERT_EQUAL_STRING("LongFast", l.radio.presetName.c_str());
+  TEST_ASSERT_EQUAL(20, l.radio.slot);  // djb2("LongFast") % 104
+  TEST_ASSERT_FLOAT_WITHIN(0.0005f, 906.875f, l.radio.freqMHz);
+  TEST_ASSERT_EQUAL(11, l.radio.sf);
+  TEST_ASSERT_EQUAL(5, l.radio.cr);
+  TEST_ASSERT_EQUAL(22, l.radio.powerDbm);  // region allows 30, board caps at 22
+  TEST_ASSERT_EQUAL(3, l.radio.hopLimit);
+}
+
+void test_mesh_parse_eu_preset_and_bare() {
+  mesh::Link l;
+  std::string err;
+  std::string bare = strchr(kL16, '#') + 1;
+  TEST_ASSERT_TRUE_MESSAGE(mesh::parseShareUrl(bare, l, err), err.c_str());
+  TEST_ASSERT_EQUAL_STRING("EU_868", l.radio.regionName.c_str());
+  TEST_ASSERT_EQUAL_STRING("MediumFast", l.radio.presetName.c_str());
+  TEST_ASSERT_FLOAT_WITHIN(0.0005f, 869.525f, l.radio.freqMHz);
+  TEST_ASSERT_EQUAL(9, l.radio.sf);
+  TEST_ASSERT_EQUAL(10, l.radio.dutyPct);
+  TEST_ASSERT_EQUAL(16, (int)l.ch.key.size());
+  TEST_ASSERT_EQUAL(4, l.radio.hopLimit);
+}
+
+void test_mesh_parse_rejects() {
+  mesh::Link l;
+  std::string err;
+  // two channels
+  TEST_ASSERT_FALSE(mesh::parseShareUrl(
+      "https://meshtastic.org/e/?add=true#CioSIBAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vGgZQcmljZXMKAxIBARIGCAE4AUAD", l,
+      err));
+  TEST_ASSERT_TRUE(err.find("one channel") != std::string::npos);
+  // public default key
+  TEST_ASSERT_FALSE(mesh::parseShareUrl("https://meshtastic.org/e/?add=true#CgsSAQEaBlByaWNlcxIGCAE4AUAD", l, err));
+  TEST_ASSERT_TRUE(err.find("private") != std::string::npos);
+  // no LoRa region
+  TEST_ASSERT_FALSE(mesh::parseShareUrl(
+      "https://meshtastic.org/e/?add=true#CioSIBAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vGgZQcmljZXM", l, err));
+  TEST_ASSERT_FALSE(mesh::parseShareUrl("https://example.com/page", l, err));
+  TEST_ASSERT_FALSE(mesh::parseShareUrl("not a link!!", l, err));
+}
+
+void test_mesh_explicit_slot() {
+  mesh::Link l;
+  std::string err;
+  TEST_ASSERT_TRUE(mesh::parseShareUrl(
+      "https://meshtastic.org/e/?add=true#CioSIBAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vGgZQcmljZXMSCAgBOAFAA1gU", l, err));
+  TEST_ASSERT_EQUAL(20, l.radio.slot);
+  TEST_ASSERT_FLOAT_WITHIN(0.0005f, 906.875f, l.radio.freqMHz);
+}
+
+// Expected bytes built independently with Python (cryptography AES-CTR + Meshtastic protobufs).
+void test_mesh_packet_matches_reference() {
+  mesh::Link l;
+  std::string err;
+  TEST_ASSERT_TRUE(mesh::parseShareUrl(kL32, l, err));
+  auto f = mesh::textPacket(0x01020304u, 0xA1B2C3D4u, l, "XRP/USD 0.5000");
+  TEST_ASSERT_EQUAL_STRING("ffffffff04030201d4c3b2a1633e0004191c5efddc637511af2bc03e3a9a53c754ea", hexs(f).c_str());
+  TEST_ASSERT_EQUAL(723, (int)mesh::airtimeMs(l.radio, 66));  // LongFast, 66-byte frame
+}
+
+void test_mesh_price_line() {
+  std::vector<mesh::Quote> qs(2);
+  qs[0].label = "XRP/USD";
+  qs[0].mid = 0.75991;
+  qs[0].changePct = 3.71;
+  qs[0].hours = 24;
+  qs[0].hi = 0.7692;
+  qs[0].lo = 0.7148;
+  qs[1].label = "XRP/RLUSD";
+  qs[1].mid = 0.76;
+  qs[1].decimals = 2;
+  TEST_ASSERT_EQUAL_STRING("XRP/USD 0.7599 +3.7%/24h H0.7692 L0.7148 | XRP/RLUSD 0.76", mesh::priceLine(qs).c_str());
+  qs[1].mid = NAN;
+  TEST_ASSERT_EQUAL_STRING("XRP/USD 0.7599 +3.7%/24h H0.7692 L0.7148", mesh::priceLine(qs).c_str());
+}
+
+void test_cfg_mesh() {
+  JsonDocument stored, in, out;
+  cfgDefaults(stored);
+  std::vector<CfgError> errs;
+  in["mesh"]["url"] = kL32;
+  in["mesh"]["every_min"] = 10;
+  TEST_ASSERT_TRUE(cfgMerge(stored.as<JsonVariantConst>(), in.as<JsonVariantConst>(), out, errs));
+  Config c;
+  cfgToStruct(out.as<JsonVariantConst>(), c);
+  TEST_ASSERT_EQUAL_STRING(kL32, c.meshUrl.c_str());
+  TEST_ASSERT_EQUAL(10, c.meshEveryMin);
+  // masked on read, kept on save of the mask
+  JsonDocument masked;
+  masked.set(out);
+  cfgMask(masked);
+  TEST_ASSERT_EQUAL_STRING(CFG_SECRET_MASK, masked["mesh"]["url"].as<const char *>());
+  JsonDocument again;
+  TEST_ASSERT_TRUE(cfgMerge(out.as<JsonVariantConst>(), masked.as<JsonVariantConst>(), again, errs));
+  TEST_ASSERT_EQUAL_STRING(kL32, again["mesh"]["url"].as<const char *>());
+  // bad link and interval are rejected
+  JsonDocument bad, o2;
+  bad["mesh"]["url"] = "https://meshtastic.org/e/?add=true#CgsSAQEaBlByaWNlcxIGCAE4AUAD";
+  bad["mesh"]["every_min"] = 2;
+  TEST_ASSERT_FALSE(cfgMerge(stored.as<JsonVariantConst>(), bad.as<JsonVariantConst>(), o2, errs));
+  TEST_ASSERT_EQUAL(2, (int)errs.size());
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_currency_usd_kept);
@@ -463,5 +611,13 @@ int main(int, char **) {
   RUN_TEST(test_fmt_amount);
   RUN_TEST(test_level_watch);
   RUN_TEST(test_sparkline_points);
+  RUN_TEST(test_aes_fips197);
+  RUN_TEST(test_mesh_parse_us_longfast);
+  RUN_TEST(test_mesh_parse_eu_preset_and_bare);
+  RUN_TEST(test_mesh_parse_rejects);
+  RUN_TEST(test_mesh_explicit_slot);
+  RUN_TEST(test_mesh_packet_matches_reference);
+  RUN_TEST(test_mesh_price_line);
+  RUN_TEST(test_cfg_mesh);
   return UNITY_END();
 }
