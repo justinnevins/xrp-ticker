@@ -1,6 +1,6 @@
 # XRP Ticker
 
-Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3. Set it up in your browser. No code, no drivers to build, no files to edit.
+Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3, with an optional second screen on a Heltec T114 over LoRa. Set it up in your browser. No code, no drivers to build, no files to edit.
 
 ![XRP Ticker on a Heltec WiFi LoRa 32 V3](docs/ticker-demo.jpg)
 
@@ -13,8 +13,12 @@ XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/proje
 - The screen inverts when the price moves past your alert threshold.
 - Falls back to the AMM pool price when the order book is empty.
 - Switches to a backup node if your node goes down.
+- Payment received and price level alerts that flash on the whole screen.
+- Sends prices and payments to a private Meshtastic channel over the board's LoRa radio.
+- Feeds a Heltec T114 color display node anywhere in LoRa range.
 - Night dimming and pixel shift to protect the screen.
 - Settings app in your browser, with a live copy of the OLED.
+- Crash report on the System tab if the ticker ever restarts after a fault.
 
 ## Install in 3 steps
 
@@ -32,17 +36,17 @@ No port in the list? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 Open http://xrp-ticker.local in a browser on the same network. If the name does not load, use the IP address shown on the Network view of the screen.
 
-The settings app has six tabs:
+The settings app has seven tabs:
 
 | Tab | What you set |
 |---|---|
 | Pairs | Up to 4 pairs, price source, rotation, refresh rate |
+| Alerts | Payment received address, price levels per pair, big move alerts, how alerts close, Meshtastic channel |
 | Node | Up to 3 XRPL nodes, in failover order. Public or your own |
-| Alerts | Payment received address, price levels per pair, big move alerts, how alerts close |
 | Wallets | Up to 10 r-addresses to add up in the portfolio view |
-| Display | Brightness, flip, pixel shift, sparkline, view order, night mode, time zone |
+| Display | Brightness, flip, pixel shift, sparkline, views and their order (including the Logo view), night mode, time zone |
 | Wi-Fi | Network, device name, optional admin password |
-| System | Backup, restore, firmware update, reboot, factory reset |
+| System | Backup, restore, firmware update, crash report, reboot, factory reset |
 
 Use the Test button next to a pair or node to check it before you save.
 
@@ -87,7 +91,7 @@ If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspo
 
 ## Updating
 
-Open http://xrp-ticker.local, go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases). Your settings stay. Do not upload the factory image there. The ticker rejects it.
+Open http://xrp-ticker.local, go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
 
 ## Protect your settings
 
@@ -105,7 +109,9 @@ Set an admin password on the Wi-Fi tab if others share your network. The web app
 
 ## Hardware
 
-[Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) for the ticker. [Heltec Mesh Node T114](https://heltec.org/project/mesh-node-t114/) with its TFT screen as an optional display node.
+- Ticker: [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/).
+- Optional display node: [Heltec Mesh Node T114](https://heltec.org/project/mesh-node-t114/) with its TFT screen.
+- Heltec WiFi LoRa 32 V4: each release also has a V4 build (`xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`). It is not yet tested on hardware, and the browser installer flashes the V3 build only. To try it, flash the V4 factory image with esptool as shown in [Building from source](docs/DEVELOPING.md#build-the-factory-image).
 
 ## License
 
