@@ -2,7 +2,7 @@
 # 1. FW_VERSION comes from env XRPT_FW_VERSION, else `git describe --tags --always`
 #    with a leading "v" stripped.
 # 2. Before firmware.bin is made, patch the ELF's esp_app_desc_t so that
-#    project_name is "xrp-ticker" and version is FW_VERSION. The Arduino core is
+#    project_name is custom_project_name (default "xrp-ticker") and version is FW_VERSION. The Arduino core is
 #    precompiled, so its descriptor would otherwise say "arduino-lib-builder".
 #    The OTA check in src/web.cpp relies on project_name.
 import os
@@ -11,7 +11,7 @@ import subprocess
 
 Import("env")  # noqa: F821  (provided by SCons)
 
-PROJECT_NAME = "xrp-ticker"
+PROJECT_NAME = env.GetProjectOption("custom_project_name", "xrp-ticker")  # noqa: F821
 APP_DESC_MAGIC = struct.pack("<I", 0xABCD5432)
 
 
@@ -34,6 +34,7 @@ def fw_version():
 FW_VERSION = fw_version()
 print("XRPT version.py: FW_VERSION=%s" % FW_VERSION)
 env.Append(CPPDEFINES=[("FW_VERSION", '\\"%s\\"' % FW_VERSION)])  # noqa: F821
+env.Append(CPPDEFINES=[("XRPT_PROJECT_NAME", '\\"%s\\"' % PROJECT_NAME)])  # noqa: F821
 
 
 def appdesc_offset(data):

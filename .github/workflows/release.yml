@@ -66,7 +66,12 @@ jobs:
           pio run -e t114
           cp .pio/build/t114/firmware.uf2 dist/xrp-ticker-t114.uf2
           gzip -9 -c .pio/build/t114/firmware.elf > dist/xrp-ticker-t114.elf.gz
-          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json dist/xrp-ticker-firmware.elf.gz dist/xrp-ticker-t114.uf2 dist/xrp-ticker-t114.elf.gz"
+          pio run -e heltec_v4
+          python scripts/merge_image.py --build-dir .pio/build/heltec_v4 --out dist-v4
+          cp dist-v4/xrp-ticker-factory.bin dist/xrp-ticker-v4-factory.bin
+          cp dist-v4/xrp-ticker-app.bin dist/xrp-ticker-v4-app.bin
+          gzip -9 -c .pio/build/heltec_v4/firmware.elf > dist/xrp-ticker-v4-firmware.elf.gz
+          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json dist/xrp-ticker-firmware.elf.gz dist/xrp-ticker-t114.uf2 dist/xrp-ticker-t114.elf.gz dist/xrp-ticker-v4-factory.bin dist/xrp-ticker-v4-app.bin dist/xrp-ticker-v4-firmware.elf.gz"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # The release was published from the web UI, which also made the tag.
             gh release upload "$GITHUB_REF_NAME" $assets --clobber
