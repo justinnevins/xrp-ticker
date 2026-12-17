@@ -68,3 +68,4 @@ jobs:
           path: |
             dist/
             partitions.txt
+            .pio/build/heltec_v3/firmware.elf

@@ -5,6 +5,7 @@
 #include "board.h"
 #include "button.h"
 #include "config_store.h"
+#include "crash.h"
 #include "display_ui.h"
 #include "improv.h"
 #include "jobs.h"
@@ -71,6 +72,7 @@ void setup() {
            mac[1], mac[2], mac[3], mac[4], mac[5]);
   serialLine(boot);
 
+  crashBegin();
   stateInit();
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   displayBegin();

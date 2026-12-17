@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+
+### Added
+- Crash report. If the ticker ever crashes and restarts, the System tab shows what crashed (task, cause and backtrace) after the restart, with a button to clear it. `/api/state` has it as `last_crash`. Each release also carries `xrp-ticker-firmware.elf.gz`, which turns the backtrace into file and line numbers.
+
 ## 2.2.0
 
 ### Added

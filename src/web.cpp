@@ -14,6 +14,7 @@
 #include "currency.h"
 #include "display_ui.h"
 #include "jobs.h"
+#include "crash.h"
 #include "mesh.h"
 #include "notify.h"
 #include "net.h"
@@ -282,6 +283,11 @@ void handleAction() {
     notifyTest("payment");
   } else if (act == "test-price") {
     notifyTest("price");
+  } else if (act == "clear-crash") {
+    if (!crashClear()) {
+      sendMsg(500, "Could not clear the crash report");
+      return;
+    }
   } else if (act == "mesh-test") {
     if (!meshTest()) {
       sendMsg(400, "Set up a Meshtastic channel first");

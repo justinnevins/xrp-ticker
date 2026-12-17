@@ -62,7 +62,8 @@ jobs:
         run: |
           flags=""
           case "$GITHUB_REF_NAME" in *-rc*) flags="--prerelease" ;; esac
-          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json"
+          gzip -9 -c .pio/build/heltec_v3/firmware.elf > dist/xrp-ticker-firmware.elf.gz
+          assets="dist/xrp-ticker-factory.bin dist/xrp-ticker-app.bin dist/manifest.json dist/xrp-ticker-firmware.elf.gz"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # The release was published from the web UI, which also made the tag.
             gh release upload "$GITHUB_REF_NAME" $assets --clobber
