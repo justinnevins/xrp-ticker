@@ -83,7 +83,7 @@ A Heltec Mesh Node T114 can show your ticker's prices on its color screen, anywh
 
 ## Setup mode
 
-If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspot named `XRPT-` plus four characters. The screen shows a QR code and an 8 digit PIN. On your phone, join that network with the PIN as its password (or scan the code), then finish setup on the page that opens. The PIN is new each time and only appears on the screen.
+If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspot named `XRPT-` plus four characters. The screen shows the network name and an 8 digit PIN. On your phone, join that network with the PIN as its password, then finish setup on the page that opens. The PIN is new each time and only appears on the screen.
 
 ## Updating
 
