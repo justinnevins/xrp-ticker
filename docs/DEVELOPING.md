@@ -117,6 +117,15 @@ pio run -e heltec_v3 -t upload       # build and flash over USB
 pio device monitor                   # serial monitor, 115200 baud
 ```
 
+The build environments in `platformio.ini`:
+
+| Environment | Board | Output |
+|---|---|---|
+| `heltec_v3` | Heltec WiFi LoRa 32 V3, the ticker | `firmware.bin`, merged into the factory image below |
+| `heltec_v4` | Heltec WiFi LoRa 32 V4 (not yet tested on hardware) | Same as V3. Releases name the files `xrp-ticker-v4-*.bin` |
+| `t114` | Heltec Mesh Node T114 display node (nRF52840) | `firmware.uf2`. See [T114.md](T114.md) for flashing |
+| `native` | Your computer | Unit tests only |
+
 Do not hold PRG while you plug in the board. That starts the ROM bootloader. If a flash does not start, hold PRG, tap the reset button, then release PRG and try again.
 
 The firmware version comes from the environment variable `XRPT_FW_VERSION`. If it is not set, the build uses `git describe --tags --always` with a leading `v` removed.

@@ -200,6 +200,8 @@ Results:
 | `dismiss` | Closes the alert on screen (same as PRG while an alert shows) |
 | `test-payment` | Shows a sample payment alert with the saved settings |
 | `test-price` | Shows a sample price level alert for the first pair |
+| `mesh-test` | Sends a test message to the Meshtastic channel. 400 `Set up a Meshtastic channel first` if no link is saved |
+| `clear-crash` | Erases the saved crash report (`last_crash`) |
 
 An unknown name returns 400 `Unknown action`.
 
@@ -217,11 +219,16 @@ An unknown name returns 400 `Unknown action`.
             "mid": 2.4532, "source": "book", "pct": 1.25, "updated_s": 2 },
   "portfolio": { "xrp": 1234.5, "value": 3028.6, "loaded": true },
   "display": { "view": "ticker", "inverted": false, "brightness": 255 },
-  "alert": false, "overlay": null, "uptime_s": 9123, "heap": 182340, "reset_reason": "POWERON"
+  "alert": false, "overlay": null,
+  "mesh": { "on": true, "ok": true, "msg": "", "freq": 906.875, "sent": 12, "ago_s": 340, "last": "XRP/USD 2.4532 +1.3%/24h", "node": "!a1b2c3d4" },
+  "uptime_s": 9123, "heap": 182340, "reset_reason": "POWERON",
+  "last_crash": null
 }
 ```
 
-`mode` is `run`, `connecting` or `setup`. The `setup` object (`ssid` and `pin`) appears only in setup mode. `node.tls` is `none` for `ws://`, `unverified` when the certificate check is off, and `verified` otherwise. Numbers the ticker does not have yet are `null`. While a payment or price level alert is on screen, `overlay` is `{"title":"PAYMENT RECEIVED","big":"25 XRP","sub":"= $61.25","queued":0}`.
+`mode` is `run`, `connecting` or `setup`. The `setup` object (`ssid` and `pin`) appears only in setup mode. `node.tls` is `none` for `ws://`, `unverified` when the certificate check is off, and `verified` otherwise. Numbers the ticker does not have yet are `null`. While a payment or price level alert is on screen, `overlay` is `{"title":"PAYMENT RECEIVED","big":"25 XRP","sub":"= $61.25","queued":0}`. `board` is `heltec_v3` or `heltec_v4`. `mesh` is the Meshtastic channel status: `sent` counts messages since boot, `ago_s` is seconds since the last one (-1 if none), `last` is the last text sent and `node` is the ticker's Meshtastic node id.
+
+`last_crash` is `null`, or `{"task","cause","pc","bt","elf"}` when a crash was saved before the last restart. `elf` names the build that crashed. Decode `bt` with `xtensa-esp32s3-elf-addr2line -e xrp-ticker-firmware.elf` using the `xrp-ticker-firmware.elf.gz` file from the same release. The `clear-crash` action erases it.
 
 ### Firmware update
 
@@ -272,7 +279,7 @@ Lines the ticker prints on its own:
 
 | Line | When |
 |---|---|
-| `XRPT BOOT fw=<version> board=heltec_v3 mac=<12 hex>` | First line of every boot |
+| `XRPT BOOT fw=<version> board=<heltec_v3 or heltec_v4> mac=<12 hex>` | First line of every boot |
 | `XRPT IP <address>` | Wi-Fi connected |
 | `XRPT PRICE <label> <mid>` | A new price arrived |
 | `XRPT LOG <text>` | Diagnostics, such as `wifi fail reason=<n>` or `node connected <url>` |
