@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.2
+
+### Fixed
+- A rare crash while connecting to a node over TLS. The WebSockets library left two client-certificate fields uninitialized, and the TLS code sometimes tried to read them. The "LoadProhibited" crash in the xrpl task traces to this, and the earlier "Cache error" crash fits the same pattern.
+
+### Added
+- A build for the Heltec WiFi LoRa 32 V4 (`xrp-ticker-v4-*.bin` in each release). Not yet tested on hardware.
+
 ## 2.4.1
 
 ### Changed
