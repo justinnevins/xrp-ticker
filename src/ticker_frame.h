@@ -6,6 +6,8 @@
 //   State body: uint8 every_min, uint8 count, count x pair.
 //     pair: uint8 label length, label, uint8 flags, uint8 decimals, float32 mid,
 //           [flags & 1: int16 change x100, uint8 hours], [flags & 2: float32 hi, float32 lo]
+//     Optional trailer after the pairs (older readers ignore it): uint8 count (= pair count),
+//     then one string per pair: the currency symbol shown before prices ("$"), may be empty.
 //   Alert body: uint8 kind, then three strings (uint8 length + bytes): title, big, sub.
 // Readers skip frames with an unknown type or a newer major version.
 #pragma once
@@ -23,6 +25,7 @@ const uint8_t kVersion = 1;
 const size_t kMaxPairs = 4;
 const size_t kMaxLabel = 15;
 const size_t kMaxText = 40;
+const size_t kMaxSymbol = 8;  // bytes, UTF-8
 
 enum Type : uint8_t { kNone = 0, kState = 1, kAlert = 2 };
 enum AlertKind : uint8_t { kPayment = 1, kLevel = 2, kOther = 0 };
@@ -36,6 +39,7 @@ struct Pair {
   uint8_t hours = 0;
   bool hasRange = false;
   float hi = 0, lo = 0;
+  std::string symbol;  // "$", "" when not sent
 };
 
 struct State {

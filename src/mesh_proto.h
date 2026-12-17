@@ -92,6 +92,7 @@ struct Quote {
   int hours = 0;         // 0 = no change shown
   double hi = 0, lo = 0; // NaN or 0 = no range shown
   int decimals = 4;
+  std::string symbol;    // "$"; sent to display nodes, not in the text line
 };
 
 // "XRP/USD 0.7599 +3.7%/24h H0.7692 L0.7148 | XRP/EUR ..." cut at whole pairs to kMaxText.

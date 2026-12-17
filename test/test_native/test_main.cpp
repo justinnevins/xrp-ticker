@@ -647,6 +647,37 @@ void test_frame_state_roundtrip() {
   bad = v;
   bad[2] = 9;  // unknown type
   TEST_ASSERT_EQUAL(tf::kNone, tf::decode(bad.data(), bad.size(), o, al));
+  TEST_ASSERT_EQUAL_STRING("", o.pairs[0].symbol.c_str());
+}
+
+void test_frame_state_symbols() {
+  tf::State st;
+  tf::Pair a;
+  a.label = "XRP/USD";
+  a.mid = 2.34f;
+  a.symbol = "$";
+  tf::Pair b;
+  b.label = "XRP/EUR";
+  b.mid = 2.2f;
+  b.symbol = "\xE2\x82\xAC";  // euro sign, UTF-8
+  st.pairs = {a, b};
+  auto plain = st;
+  plain.pairs[0].symbol = plain.pairs[1].symbol = "";
+  auto v = tf::encode(st);
+  auto vp = tf::encode(plain);
+  TEST_ASSERT_EQUAL(vp.size() + 1 + 2 + 4, v.size());  // trailer: count, two strings
+  tf::State o;
+  tf::Alert al;
+  TEST_ASSERT_EQUAL(tf::kState, tf::decode(v.data(), v.size(), o, al));
+  TEST_ASSERT_EQUAL_STRING("$", o.pairs[0].symbol.c_str());
+  TEST_ASSERT_EQUAL_STRING("\xE2\x82\xAC", o.pairs[1].symbol.c_str());
+  // a cut trailer keeps the prices and drops only the symbols
+  TEST_ASSERT_EQUAL(tf::kState, tf::decode(v.data(), v.size() - 1, o, al));
+  TEST_ASSERT_EQUAL(2, (int)o.pairs.size());
+  TEST_ASSERT_EQUAL_STRING("", o.pairs[0].symbol.c_str());
+  // the frame without the trailer is byte for byte the old format
+  TEST_ASSERT_EQUAL(tf::kState, tf::decode(v.data(), vp.size(), o, al));
+  TEST_ASSERT_EQUAL_FLOAT(2.2f, o.pairs[1].mid);
 }
 
 void test_frame_alert_roundtrip() {
@@ -761,6 +792,7 @@ int main(int, char **) {
   RUN_TEST(test_mesh_price_line);
   RUN_TEST(test_cfg_mesh);
   RUN_TEST(test_frame_state_roundtrip);
+  RUN_TEST(test_frame_state_symbols);
   RUN_TEST(test_frame_alert_roundtrip);
   RUN_TEST(test_mesh_decode_roundtrip);
   RUN_TEST(test_cfg_mesh_data_min);
