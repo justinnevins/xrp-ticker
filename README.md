@@ -83,7 +83,7 @@ Meshtastic is a registered trademark of Meshtastic LLC. This project is not affi
 
 ## Second screen: Heltec T114
 
-A Heltec Mesh Node T114 can show your ticker's prices on its color screen, anywhere within LoRa range, with no Wi-Fi at that end. It listens on the same private channel and never transmits. Turn on **Feed display nodes every (minutes)** on the ticker's Meshtastic card, then follow [docs/T114.md](docs/T114.md). Setup runs in your browser at [justinnevins.github.io/xrp-ticker/t114.html](https://justinnevins.github.io/xrp-ticker/t114.html).
+A Heltec Mesh Node T114 can show your ticker's prices on its color screen, anywhere within LoRa range, with no Wi-Fi at that end. It listens on the same private channel and never transmits. Turn on **Feed display nodes every (minutes)** on the ticker's Meshtastic card, then follow [docs/T114.md](docs/T114.md). The T114 shows the pairs, currency symbols and decimals you set on the ticker, so there is nothing else to set on it. Setup runs in your browser at [justinnevins.github.io/xrp-ticker/t114.html](https://justinnevins.github.io/xrp-ticker/t114.html).
 
 ## Setup mode
 
