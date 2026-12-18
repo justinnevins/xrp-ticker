@@ -94,7 +94,21 @@ bool parseNodeUrl(const std::string &url, NodeUrl &out);
 // True for a private IPv4 (10/8, 172.16/12, 192.168/16), a .local name or a single-label name.
 bool isLocalHost(const std::string &host);
 
-// Fills a typed Config from a validated document.
+// Factory device name. A ticker that still uses it is reachable as
+// "<kDefaultDeviceName>-<suffix>" so two tickers on one network get different
+// .local names.
+extern const char *const kDefaultDeviceName;
+
+// Sets the per-board suffix (4 lowercase hex digits of the MAC, same as the
+// hotspot name XRPT-XXXX). Call before the first cfgToStruct. Empty = no suffix.
+void cfgSetNameSuffix(const std::string &suffix);
+const std::string &cfgNameSuffix();
+
+// The name the ticker answers to: the saved name, or the default name plus the
+// board suffix when the saved name is still the factory default.
+std::string cfgEffectiveName(const std::string &saved, const std::string &suffix);
+
+// Fills a typed Config from a validated document. c.name is the effective name.
 void cfgToStruct(JsonVariantConst d, Config &c);
 
 // Serializes errors as [{"path":"...","msg":"..."}].
