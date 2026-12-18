@@ -34,7 +34,7 @@ No port in the list? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Pick your pair and node
 
-Open http://xrp-ticker.local in a browser on the same network. If the name does not load, use the IP address shown on the Network view of the screen.
+Open http://xrp-ticker-XXXX.local in a browser on the same network. XXXX is the 4 characters after `XRPT-` in the setup hotspot name, and the Network view of the screen shows the full address. Each ticker has its own, so two tickers on one network do not clash. If the name does not load, use the IP address shown on the Network view.
 
 The settings app has seven tabs:
 
@@ -91,7 +91,7 @@ If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspo
 
 ## Updating
 
-Open http://xrp-ticker.local, go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
+Open the settings app (http://xrp-ticker-XXXX.local), go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
 
 ## Protect your settings
 

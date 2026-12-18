@@ -454,7 +454,7 @@ function wifiTab(){
     F("Network name (SSID)","wifi.ssid",ss),
     F("Password","wifi.pass",I(cfg.wifi,"pass",{type:"password",autocomplete:"new-password"}),"Leave as is to keep the saved password.")));
   m.append(h("div",{"class":"card"},h("h2",null,"Device"),
-    F("Device name","device.name",I(cfg.device,"name",{maxlength:24,autocapitalize:"none",spellcheck:"false"}),"The ticker will be reachable at http://<name>.local"),
+    F("Device name","device.name",I(cfg.device,"name",{maxlength:24,autocapitalize:"none",spellcheck:"false"}),"The ticker will be reachable at http://<name>.local. Left as xrp-ticker, it uses "+((st&&st.default_name)||"xrp-ticker-XXXX")+" so each ticker on your network gets its own address."),
     F("Admin password","device.admin_pass",I(cfg.device,"admin_pass",{type:"password",autocomplete:"new-password"}),"Optional. Asked before any change.")));
   return m;
 }
@@ -540,7 +540,7 @@ async function save(){
     if(r.status===400&&j.errors){errs={};j.errors.forEach(function(e){errs[e.path]=e.msg});showErrs(j.errors)}
     else if(!r.ok||!j.ok)toast(errMsg(j)||"Save failed","bad");
     else{
-      var o=JSON.parse(orig),net=JSON.stringify(o.wifi)!==JSON.stringify(cfg.wifi)||o.device.name!==cfg.device.name,nm=cfg.device.name;
+      var o=JSON.parse(orig),net=JSON.stringify(o.wifi)!==JSON.stringify(cfg.wifi)||o.device.name!==cfg.device.name,nm=cfg.device.name==="xrp-ticker"&&st&&st.default_name?st.default_name:cfg.device.name;
       orig=JSON.stringify(cfg);$("#save").hidden=true;
       if(j.reboot){
         reloadOn=!net;

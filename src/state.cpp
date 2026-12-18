@@ -103,6 +103,7 @@ String stateJson() {
     d["fw"] = String(FW_VERSION);
     d["board"] = String(BOARD_NAME);
     d["name"] = String(g_cfg.name.c_str());
+    d["default_name"] = String(cfgEffectiveName(kDefaultDeviceName, cfgNameSuffix()).c_str());
     d["mode"] = modeName(s.mode);
 
     JsonObject wifi = d["wifi"].to<JsonObject>();

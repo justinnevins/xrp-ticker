@@ -62,7 +62,9 @@ Tips:
 
 To start setup mode yourself, hold PRG for 8 seconds. Hold it 8 seconds again to leave.
 
-## http://xrp-ticker.local does not open
+## http://xrp-ticker-XXXX.local does not open
+
+The Network view on the screen shows this ticker's address. Before 2.6.0 every ticker used http://xrp-ticker.local, so two tickers on one network clashed.
 
 - Make sure your computer is on the same network as the ticker.
 - Use the IP address from the ticker's Network view instead, for example http://192.168.1.77.

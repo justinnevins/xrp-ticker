@@ -4,6 +4,7 @@
 
 #include "board.h"
 #include "button.h"
+#include "config_schema.h"
 #include "config_store.h"
 #include "crash.h"
 #include "display_ui.h"
@@ -71,6 +72,10 @@ void setup() {
   snprintf(boot, sizeof(boot), "XRPT BOOT fw=%s board=%s mac=%02X%02X%02X%02X%02X%02X", FW_VERSION, BOARD_NAME, mac[0],
            mac[1], mac[2], mac[3], mac[4], mac[5]);
   serialLine(boot);
+
+  char suffix[8];
+  snprintf(suffix, sizeof(suffix), "%02x%02x", mac[4], mac[5]);
+  cfgSetNameSuffix(suffix);
 
   crashBegin();
   stateInit();
