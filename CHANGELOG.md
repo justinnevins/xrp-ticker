@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+
+### Changed
+- Each ticker now has its own address on the network, so two or more tickers on one network no longer clash. A ticker on the default name answers at `xrp-ticker-XXXX.local`, where XXXX is the 4 characters after `XRPT-` in its setup hotspot name. The Network view on the screen shows the full address. A ticker you renamed keeps its name. After this update, `xrp-ticker.local` no longer reaches a default-named ticker, so update any bookmarks.
+
 ## 2.5.1
 
 ### Fixed
