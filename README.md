@@ -25,7 +25,7 @@ XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/proje
 You need a Heltec WiFi LoRa 32 V3, a USB cable that carries data, and Chrome or Edge on Windows, macOS or Linux. Safari and Firefox cannot talk to USB devices.
 
 1. Plug the board into your computer.
-2. Open the installer page: https://justinnevins.github.io/xrp-ticker/
+2. Open the installer page: https://justinnevins.github.io/xrp-ticker/install.html
 3. Click Install, pick the serial port, and enter your Wi-Fi name and password when asked.
 
 The ticker joins your Wi-Fi and shows a price. A fresh install erases any saved settings. To update and keep your settings, see [Updating](#updating).

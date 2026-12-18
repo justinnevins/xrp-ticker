@@ -1,6 +1,6 @@
 # Building from source
 
-You only need this to change the firmware. To just use the ticker, use the [installer page](https://justinnevins.github.io/xrp-ticker/).
+You only need this to change the firmware. To just use the ticker, use the [installer page](https://justinnevins.github.io/xrp-ticker/install.html).
 
 ## What you need
 
