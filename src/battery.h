@@ -8,3 +8,5 @@
 void batteryBootCheck();  // call after displayBegin(), before Wi-Fi; may not return (deep sleep)
 void batteryLoop();       // samples every 30 s for /api/state
 void batteryJson(JsonObject parent);  // parent["battery_v"]: volts, or null if not measured
+float batteryVolts();      // last reading, 0 = none
+int batteryPercent();      // rough charge 0..100 from volts, -1 = no reading

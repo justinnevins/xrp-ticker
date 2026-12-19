@@ -1,6 +1,8 @@
 // OLED views, QR setup screen, toast, burn-in shift, brightness, night mode, rotation, alerts.
 #include "display_ui.h"
 
+#include "battery.h"
+
 #include <SSD1306Wire.h>
 #include <WiFi.h>
 #include <math.h>
@@ -217,6 +219,17 @@ static void drawHeader(const Frame &f, const String &left, bool wifiUp) {
   else
     st = "...";
   text(127, 0, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, st);
+  // Battery icon left of the status word: 10x6 body, 1 px nub, fill by charge.
+  int pct = batteryPercent();
+  if (pct >= 0) {
+    display.setFont(ArialMT_Plain_10);
+    int x = 127 - display.getStringWidth(st) - 15;
+    const int y = 3;
+    display.drawRect(x, y, 11, 7);
+    display.fillRect(x + 11, y + 2, 1, 3);
+    int w = (pct * 9 + 50) / 100;
+    if (w > 0) display.fillRect(x + 1, y + 1, w, 5);
+  }
 }
 
 static void drawCentered(int y, const String &s) { text(64, y, ArialMT_Plain_10, TEXT_ALIGN_CENTER, s); }
@@ -387,6 +400,9 @@ static void drawNetwork(const Frame &f, bool wifiUp) {
   text(0, 13, ArialMT_Plain_10, TEXT_ALIGN_LEFT, f.ledger ? "Ledger " + String(f.ledger) : String("Ledger -"));
   text(0, 26, ArialMT_Plain_10, TEXT_ALIGN_LEFT,
        (f.nodeConnected && f.pingMs) ? "Ping " + String(f.pingMs) + " ms" : String("Ping -"));
+  if (batteryPercent() >= 0)
+    text(127, 26, ArialMT_Plain_10, TEXT_ALIGN_RIGHT,
+         "Bat " + String(batteryPercent()) + "%");
   text(0, 39, ArialMT_Plain_10, TEXT_ALIGN_LEFT, wifiUp ? "Wi-Fi " + String(f.rssi) + " dBm" : String("Wi-Fi -"));
   text(0, 52, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "IP " + (f.ip.length() ? f.ip : String("-")));
 }

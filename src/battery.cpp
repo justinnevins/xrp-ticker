@@ -74,7 +74,25 @@ void batteryLoop() {
 void batteryJson(JsonObject parent) {
   if (g_v > 0) {
     parent["battery_v"] = roundf(g_v * 100) / 100;
+    parent["battery_pct"] = batteryPercent();
   } else {
     parent["battery_v"] = nullptr;
+    parent["battery_pct"] = nullptr;
   }
+}
+
+float batteryVolts() { return g_v; }
+
+int batteryPercent() {
+  if (g_v <= 0) return -1;
+  // Rough single-cell LiPo curve at light load.
+  static const float v[] = {3.30f, 3.60f, 3.70f, 3.75f, 3.80f, 3.90f, 4.00f, 4.10f, 4.15f};
+  static const int pc[] = {0, 10, 25, 40, 50, 65, 80, 95, 100};
+  const int n = sizeof(v) / sizeof(v[0]);
+  if (g_v <= v[0]) return 0;
+  if (g_v >= v[n - 1]) return 100;
+  for (int i = 1; i < n; i++) {
+    if (g_v <= v[i]) return pc[i - 1] + (int)lroundf((g_v - v[i - 1]) / (v[i] - v[i - 1]) * (pc[i] - pc[i - 1]));
+  }
+  return 100;
 }
