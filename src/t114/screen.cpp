@@ -45,6 +45,18 @@ void text(int x, int y, const GFXfont *f, uint16_t col, const std::string &s) {
 
 void textR(int xr, int y, const GFXfont *f, uint16_t col, const std::string &s) { text(xr - textW(f, s), y, f, col, s); }
 
+// Battery icon whose right edge is at xr, text baseline y. Returns the width used (0 if none).
+int battIcon(const Model &m, int xr, int y) {
+  if (m.battPct < 0) return 0;
+  const int w = 18, h = 9, x = xr - w - 2, top = y - h - 1;
+  uint16_t col = m.battPct <= 15 ? kDown : (m.battPct <= 30 ? kWarn : kMut);
+  g_c->drawRect(x, top, w, h, col);
+  g_c->fillRect(x + w, top + 3, 2, 3, col);
+  int fw = (m.battPct * (w - 4) + 50) / 100;
+  if (fw > 0) g_c->fillRect(x + 2, top + 2, fw, h - 4, col);
+  return w + 2;
+}
+
 std::string fmt(float v, int dec) {
   char b[24];
   snprintf(b, sizeof(b), "%.*f", dec, (double)v);
@@ -146,6 +158,7 @@ void drawPrice(const Model &m) {
   text(6, 16, &FreeSansBold9pt7b, kMut, p.label);
   std::string hdr = m.stale ? "NO DATA " + ago(m.ageS) : ago(m.ageS) + "  " + std::to_string(m.rssi) + " dBm";
   textR(W - 4, 16, &FreeSans9pt7b, m.stale ? kWarn : kUp, hdr);
+  battIcon(m, W - 4 - textW(&FreeSans9pt7b, hdr) - 6, 16);
   // big price, shrunk to fit
   std::string price = sym(p) + fmt(p.mid, p.decimals);
   const GFXfont *pf = &FreeSansBold24pt7b;
@@ -182,6 +195,7 @@ void header(const Model &m, const std::string &title) {
   text(6, 16, &FreeSansBold9pt7b, kMut, title);
   std::string hdr = m.stale ? "NO DATA " + ago(m.ageS) : ago(m.ageS) + "  " + std::to_string(m.rssi) + " dBm";
   textR(W - 4, 16, &FreeSans9pt7b, m.stale ? kWarn : kUp, hdr);
+  battIcon(m, W - 4 - textW(&FreeSans9pt7b, hdr) - 6, 16);
 }
 
 const tf::Pair &shownPair(const Model &m) {
@@ -277,9 +291,11 @@ void drawStatus(const Model &m) {
       {"Radio", m.radioText, kInk},
       {"Packets", std::to_string(m.rxCount) + " received", kInk},
       {"Firmware", FW_VERSION, kInk},
+      {"Battery", m.battPct < 0 ? std::string("-") : fmt(m.battV, 2) + " V  " + std::to_string(m.battPct) + "%",
+       m.battPct >= 0 && m.battPct <= 15 ? kDown : kInk},
   };
-  for (int i = 0; i < 5; i++) {
-    int y = 46 + i * 20;
+  for (int i = 0; i < 6; i++) {
+    int y = 42 + i * 18;
     text(6, y, &FreeSans9pt7b, kMut, rows[i].k);
     textR(W - 6, y, &FreeSansBold9pt7b, rows[i].c, rows[i].v);
   }

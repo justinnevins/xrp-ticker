@@ -38,7 +38,8 @@ bool plausible(float v) { return v >= kNoReadingV && v <= kMaxV; }
 // one if both are).
 float readVolts() {
   pinMode(PIN_VBAT_CTRL, OUTPUT);
-  analogSetPinAttenuation(PIN_VBAT_ADC, ADC_2_5db);
+  // Default 11 dB attenuation. With 2.5 dB the reading was right at boot but about 2.6x too
+  // high once the ticker was running (calibration for one range applied to the other).
   g_rawLow = readOnce(LOW);
   g_rawHigh = readOnce(HIGH);
   pinMode(PIN_VBAT_CTRL, INPUT);  // divider off between reads

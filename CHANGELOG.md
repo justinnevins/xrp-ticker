@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.1
+
+### Added
+- Battery meter on the T114: a battery icon in the top line and the voltage and charge on the Status screen. The V4 shows the same meter as the V3.
+
+### Fixed
+- Battery reading. In 2.7.0 it was right just after start but then read far too high, so the battery meter showed nothing and the low battery guard could not act once the ticker was running.
+
 ## 2.7.0
 
 ### Added

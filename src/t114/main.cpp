@@ -222,11 +222,11 @@ std::string jsonEsc(const std::string &s) {
 }
 
 void info() {
-  char b[320];
+  char b[352];
   snprintf(b, sizeof(b),
            "XRPT INFO {\"fw\":\"%s\",\"board\":\"t114\",\"role\":\"display\",\"link\":%s,\"radio\":\"%s\","
-           "\"flip\":%s,\"rx\":%lu,\"ours\":%lu,\"pairs\":%u,\"age_s\":%ld,\"rssi\":%d,\"last_text\":\"%s\"}",
-           FW_VERSION, g_cfg.url.empty() ? "false" : "true", jsonEsc(g_m.radioText).c_str(),
+           "\"batt_v\":%.2f,\"flip\":%s,\"rx\":%lu,\"ours\":%lu,\"pairs\":%u,\"age_s\":%ld,\"rssi\":%d,\"last_text\":\"%s\"}",
+           FW_VERSION, g_cfg.url.empty() ? "false" : "true", jsonEsc(g_m.radioText).c_str(), (double)g_m.battV,
            g_cfg.flip ? "true" : "false", (unsigned long)g_rxCount, (unsigned long)g_rxOurs,
            (unsigned)g_m.state.pairs.size(), g_stateAtMs ? (long)((millis() - g_stateAtMs) / 1000) : -1L, g_m.rssi,
            jsonEsc(g_lastText.substr(0, 120)).c_str());
@@ -347,11 +347,45 @@ void refreshModel() {
   }
 }
 
+// Battery: AIN2 (P0.04) behind a divider, enabled by P0.06 high. 3.0 V reference, 12 bits.
+const uint32_t kBattEveryMs = 30000;
+uint32_t g_battAtMs = 0;
+
+int battPercent(float v) {
+  static const float vt[] = {3.30f, 3.60f, 3.70f, 3.75f, 3.80f, 3.90f, 4.00f, 4.10f, 4.15f};
+  static const int pc[] = {0, 10, 25, 40, 50, 65, 80, 95, 100};
+  const int n = sizeof(vt) / sizeof(vt[0]);
+  if (v <= vt[0]) return 0;
+  if (v >= vt[n - 1]) return 100;
+  for (int i = 1; i < n; i++)
+    if (v <= vt[i]) return pc[i - 1] + (int)lroundf((v - vt[i - 1]) / (vt[i] - vt[i - 1]) * (pc[i] - pc[i - 1]));
+  return 100;
+}
+
+void pollBattery() {
+  uint32_t now = millis();
+  if (g_battAtMs && now - g_battAtMs < kBattEveryMs) return;
+  g_battAtMs = now ? now : 1;
+  digitalWrite(PIN_VBAT_CTRL, HIGH);
+  delay(10);
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogRead(PIN_A0);
+  digitalWrite(PIN_VBAT_CTRL, LOW);
+  float v = (sum / 16.0f) / 4096.0f * 3.0f * 4.916f;
+  bool ok = v >= 2.5f && v <= 4.5f;
+  g_m.battV = ok ? v : 0;
+  g_m.battPct = ok ? battPercent(v) : -1;
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_BUTTON1, INPUT_PULLUP);
+  pinMode(PIN_VBAT_CTRL, OUTPUT);
+  digitalWrite(PIN_VBAT_CTRL, LOW);
+  analogReference(AR_INTERNAL_3_0);
+  analogReadResolution(12);
   InternalFS.begin();
   cfgLoad();
   screenBegin(g_cfg.flip);
@@ -364,6 +398,7 @@ void loop() {
   pollSerial();
   pollRadio();
   pollButton();
+  pollBattery();
   refreshModel();
   uint32_t now = millis();
   if (g_dirty || now - g_drawnAtMs > kRedrawMs) {
