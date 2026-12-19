@@ -23,6 +23,8 @@ struct Model {
   bool alertOn = false;
   tf::Alert alert;
   int rssi = 0;
+  float battV = 0;              // battery volts, 0 = no reading
+  int battPct = -1;             // rough charge, -1 = no reading
   float snr = 0;
 };
 
