@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1
+
+### Fixed
+- Battery reading. In 2.7.0 it was right just after start but then read far too high, so the battery meter showed nothing and the low battery guard could not act once the ticker was running.
+
 ## 2.7.0
 
 ### Added
