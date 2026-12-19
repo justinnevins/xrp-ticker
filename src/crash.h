@@ -4,5 +4,5 @@
 #include <ArduinoJson.h>
 
 void crashBegin();                 // reads the saved dump once at boot and logs it
-void crashJson(JsonObject parent);  // sets parent["last_crash"] to {"task","cause","pc","bt","elf"} or null
+void crashJson(JsonObject parent);  // sets parent["last_crash"] to {"task","cause","pc","bt","elf","this_fw"} or null
 bool crashClear();                 // erases the saved dump

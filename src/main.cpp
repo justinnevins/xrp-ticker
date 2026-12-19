@@ -2,7 +2,9 @@
 #include <Arduino.h>
 #include <esp_mac.h>
 
+#include "battery.h"
 #include "board.h"
+#include "boot_log.h"
 #include "button.h"
 #include "config_schema.h"
 #include "config_store.h"
@@ -77,10 +79,12 @@ void setup() {
   snprintf(suffix, sizeof(suffix), "%02x%02x", mac[4], mac[5]);
   cfgSetNameSuffix(suffix);
 
+  bootLogBegin();
   crashBegin();
   stateInit();
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   displayBegin();
+  batteryBootCheck();
   splashAndResetCheck();
   buttonBegin();
 
@@ -95,6 +99,8 @@ void loop() {
   netLoop();
   improvLoop();
   stateLoop();
+  bootLogLoop();
+  batteryLoop();
   displayLoop();
   buttonLoop();
   webLoop();

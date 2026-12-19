@@ -1,6 +1,8 @@
 // Shared runtime state: snapshot, live config, mutex, /api/state JSON, deferred reboot.
 #include "state.h"
 
+#include "battery.h"
+#include "boot_log.h"
 #include "crash.h"
 #include "mesh.h"
 
@@ -54,21 +56,7 @@ void stateInit() {
   g_state.brightness = (uint8_t)g_cfg.brightness;
 }
 
-const char *resetReasonName() {
-  switch (esp_reset_reason()) {
-    case ESP_RST_POWERON: return "POWERON";
-    case ESP_RST_SW: return "SW";
-    case ESP_RST_PANIC: return "PANIC";
-    case ESP_RST_INT_WDT: return "INT_WDT";
-    case ESP_RST_TASK_WDT: return "TASK_WDT";
-    case ESP_RST_WDT: return "WDT";
-    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
-    case ESP_RST_BROWNOUT: return "BROWNOUT";
-    case ESP_RST_EXT: return "EXT";
-    case ESP_RST_SDIO: return "SDIO";
-    default: return "UNKNOWN";
-  }
-}
+const char *resetReasonName() { return resetReasonText(esp_reset_reason()); }
 
 static void setNum(JsonObject o, const char *key, double v) {
   if (isfinite(v)) {
@@ -176,6 +164,8 @@ String stateJson() {
     d["heap"] = (uint32_t)ESP.getFreeHeap();
     d["reset_reason"] = resetReasonName();
     crashJson(d.as<JsonObject>());
+    bootLogJson(d.as<JsonObject>());
+    batteryJson(d.as<JsonObject>());
     serializeJson(d, out);
   }
   return out;

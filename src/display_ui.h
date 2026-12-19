@@ -6,6 +6,8 @@
 void displayBegin();          // power (Vext), reset, init, flip per config
 void displaySplash();         // "XRP Ticker <ver>" / "Hold PRG to reset"
 void displayResetCountdown(int secondsLeft);  // "Reset in N..." during the splash hold; 0 clears
+void displayLowBattery(float volts);  // "Battery low / Plug in USB-C"
+void displayOff();            // panel and Vext off (before deep sleep)
 void displayLoop();           // renders about 5 times a second
 void displayNextView();       // A4
 void displayNextPair();       // A5 (with toast "Pair: <label>")
