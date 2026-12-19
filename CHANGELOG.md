@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.7.0
+
+### Added
+- Low battery guard. On a nearly empty battery the ticker used to restart over and over, because starting Wi-Fi pulled the battery under the safe level. Now, after such a power dip, it checks the battery first. If it is low, the screen shows "Battery low" and the ticker sleeps, checking again every 10 minutes, and starts once the battery is charged. Press PRG to start it anyway.
+- Recent restarts on the System tab: why each of the last 8 starts happened (power on, power dip, crash, watchdog, software) and how long the ticker ran before it. Also in `/api/state` as `boots`, `boot_count` and `battery_v`.
+
+### Changed
+- The Last crash card says when the saved crash came from older firmware (`this_fw` in `/api/state`).
+
 ## 2.6.0
 
 ### Changed

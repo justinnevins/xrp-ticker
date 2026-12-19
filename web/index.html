@@ -509,8 +509,15 @@ function systemTab(){
     h("div",{"class":"f",style:"margin-top:16px"},h("label",null,h("span",null,"Factory reset erases all settings. Type the device name to confirm."),fc)),fb));
   var lc=st&&st.last_crash;
   if(lc)m.append(h("div",{"class":"card"},h("h2",null,"Last crash"),
-    h("p",{"class":"muted"},lc.cause+" in task "+lc.task+" at "+lc.pc+". Backtrace: "+lc.bt+" (firmware "+lc.elf+")"),
+    h("p",{"class":"muted"},(lc.this_fw===false?"From older firmware, not the version running now. ":"")+lc.cause+" in task "+lc.task+" at "+lc.pc+". Backtrace: "+lc.bt+" (firmware "+lc.elf+")"),
     h("div",{"class":"acts"},B("Clear crash report","",function(){act("clear-crash")}))));
+  var bl=st&&st.boots;
+  if(bl&&bl.length){
+    var RS={POWERON:"Power on",SW:"Restart by software",PANIC:"Crash",INT_WDT:"Watchdog (interrupt)",TASK_WDT:"Watchdog (task)",WDT:"Watchdog",BROWNOUT:"Power dip (brownout)",EXT:"Reset pin",DEEPSLEEP:"Wake from sleep"};
+    var ul=h("ul",{"class":"muted"});
+    bl.forEach(function(b){var t=b.prev_run_s==null?"":", after "+(b.prev_run_s<120?b.prev_run_s+" s":Math.round(b.prev_run_s/60)+" min")+" running";ul.append(h("li",null,(RS[b.reason]||b.reason)+t))});
+    m.append(h("div",{"class":"card"},h("h2",null,"Recent restarts"),h("p",{"class":"muted"},(st.battery_v!=null?"Battery: "+st.battery_v.toFixed(2)+" V. ":"")+"Newest first. Total boots: "+st.boot_count+". Repeated power dips mean the battery is low or the USB supply or cable is too weak."),ul));
+  }
   m.append(h("details",{"class":"card"},h("summary",null,"State"),pr));
   return m;
 }

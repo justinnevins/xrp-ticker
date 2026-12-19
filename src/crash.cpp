@@ -2,6 +2,7 @@
 #include "crash.h"
 
 #include <Arduino.h>
+#include <esp_app_desc.h>
 #include <esp_core_dump.h>
 
 #include "serial_cmd.h"
@@ -72,6 +73,10 @@ void crashJson(JsonObject parent) {
   o["pc"] = g_pc;
   o["bt"] = g_bt;
   o["elf"] = g_elf;
+  // The dump stays in flash until cleared, so say whether it came from the firmware running now.
+  char cur[65] = {0};
+  esp_app_get_elf_sha256(cur, sizeof(cur));
+  o["this_fw"] = g_elf.length() > 0 && strncmp(cur, g_elf.c_str(), g_elf.length()) == 0;
 }
 
 bool crashClear() {

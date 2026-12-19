@@ -590,6 +590,22 @@ void displayResetCountdown(int secondsLeft) {
   flush();
 }
 
+void displayLowBattery(float volts) {
+  display.clear();
+  display.setColor(WHITE);
+  text(64, 4, ArialMT_Plain_16, TEXT_ALIGN_CENTER, "Battery low");
+  text(64, 26, ArialMT_Plain_10, TEXT_ALIGN_CENTER, String(volts, 2) + " V. Plug in USB-C");
+  text(64, 42, ArialMT_Plain_10, TEXT_ALIGN_CENTER, "Or press PRG to start now");
+  flush();
+}
+
+void displayOff() {
+  display.clear();
+  flush();
+  display.displayOff();
+  digitalWrite(PIN_VEXT, HIGH);
+}
+
 void displayLoop() {
   uint32_t now = millis();
   if (gLastRender != 0 && now - gLastRender < kRenderMs) return;

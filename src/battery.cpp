@@ -1,0 +1,80 @@
+// Battery guard. See battery.h.
+#include "battery.h"
+
+#include <Arduino.h>
+#include <esp_sleep.h>
+#include <esp_system.h>
+
+#include "board.h"
+#include "display_ui.h"
+#include "serial_cmd.h"
+
+namespace {
+
+const float kNoReadingV = 2.5f;  // below this the divider is off or absent: ignore
+const float kResumeV = 3.55f;    // needed to start again after a low-battery sleep or brownout
+const uint64_t kSleepUs = 10ULL * 60 * 1000000;
+const uint32_t kSampleMs = 30000;
+
+float g_v = 0;
+uint32_t g_lastMs = 0;
+
+float readOnce(int ctrlLevel) {
+  digitalWrite(PIN_VBAT_CTRL, ctrlLevel);
+  delay(5);
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(PIN_VBAT_ADC);
+  return (sum / 16.0f) / 1000.0f * VBAT_DIVIDER;
+}
+
+// Volts at the battery, or 0 when there is no usable reading.
+float readVolts() {
+  pinMode(PIN_VBAT_CTRL, OUTPUT);
+  analogSetPinAttenuation(PIN_VBAT_ADC, ADC_2_5db);
+  float a = readOnce(LOW);
+  float b = readOnce(HIGH);
+  pinMode(PIN_VBAT_CTRL, INPUT);  // divider off either way between reads
+  float v = a > b ? a : b;
+  return v >= kNoReadingV ? v : 0;
+}
+
+[[noreturn]] void sleepUntilCharged(float v) {
+  xlog("battery low %.2f V: sleeping, next check in 10 min", v);
+  displayLowBattery(v);
+  delay(6000);
+  displayOff();
+  esp_sleep_enable_timer_wakeup(kSleepUs);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BUTTON, 0);  // PRG wakes it early
+  esp_deep_sleep_start();
+  for (;;) {
+  }
+}
+
+}  // namespace
+
+// Only acts after a brownout (or after its own sleep): a board on USB with no battery can read
+// any voltage here, and it never browns out, so it is never put to sleep by a bad reading.
+void batteryBootCheck() {
+  g_v = readVolts();
+  g_lastMs = millis();
+  esp_reset_reason_t r = esp_reset_reason();
+  bool afterDip = r == ESP_RST_BROWNOUT || r == ESP_RST_DEEPSLEEP;
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) afterDip = false;  // PRG: start anyway
+  xlog("battery %.2f V%s", g_v, afterDip ? " after a power dip" : "");
+  if (afterDip && g_v > 0 && g_v < kResumeV) sleepUntilCharged(g_v);
+}
+
+void batteryLoop() {
+  uint32_t now = millis();
+  if (now - g_lastMs < kSampleMs) return;
+  g_lastMs = now;
+  g_v = readVolts();
+}
+
+void batteryJson(JsonObject parent) {
+  if (g_v > 0) {
+    parent["battery_v"] = roundf(g_v * 100) / 100;
+  } else {
+    parent["battery_v"] = nullptr;
+  }
+}
