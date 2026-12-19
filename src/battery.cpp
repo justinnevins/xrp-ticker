@@ -12,6 +12,7 @@
 namespace {
 
 const float kNoReadingV = 2.5f;  // below this the divider is off or absent: ignore
+const float kMaxV = 4.5f;        // above this it is not a single LiPo cell: ignore
 const float kResumeV = 3.55f;    // needed to start again after a low-battery sleep or brownout
 const uint64_t kSleepUs = 10ULL * 60 * 1000000;
 const uint32_t kSampleMs = 30000;
@@ -19,23 +20,35 @@ const uint32_t kSampleMs = 30000;
 float g_v = 0;
 uint32_t g_lastMs = 0;
 
+float g_rawLow = 0, g_rawHigh = 0;  // ADC mV with the divider switch LOW / HIGH (diagnostics)
+
 float readOnce(int ctrlLevel) {
   digitalWrite(PIN_VBAT_CTRL, ctrlLevel);
   delay(5);
   uint32_t sum = 0;
   for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(PIN_VBAT_ADC);
-  return (sum / 16.0f) / 1000.0f * VBAT_DIVIDER;
+  return sum / 16.0f;
 }
 
-// Volts at the battery, or 0 when there is no usable reading.
+bool plausible(float v) { return v >= kNoReadingV && v <= kMaxV; }
+
+// Volts at the battery, or 0 when there is no usable reading. The switch level that turns the
+// divider on differs by board revision, so read both. With the divider off the pin floats up,
+// which reads far above any real cell voltage, so keep the reading that is in range (the lower
+// one if both are).
 float readVolts() {
   pinMode(PIN_VBAT_CTRL, OUTPUT);
   analogSetPinAttenuation(PIN_VBAT_ADC, ADC_2_5db);
-  float a = readOnce(LOW);
-  float b = readOnce(HIGH);
-  pinMode(PIN_VBAT_CTRL, INPUT);  // divider off either way between reads
-  float v = a > b ? a : b;
-  return v >= kNoReadingV ? v : 0;
+  g_rawLow = readOnce(LOW);
+  g_rawHigh = readOnce(HIGH);
+  pinMode(PIN_VBAT_CTRL, INPUT);  // divider off between reads
+  float a = g_rawLow / 1000.0f * VBAT_DIVIDER;
+  float b = g_rawHigh / 1000.0f * VBAT_DIVIDER;
+  bool pa = plausible(a), pb = plausible(b);
+  if (pa && pb) return a < b ? a : b;
+  if (pa) return a;
+  if (pb) return b;
+  return 0;
 }
 
 [[noreturn]] void sleepUntilCharged(float v) {
@@ -60,7 +73,7 @@ void batteryBootCheck() {
   esp_reset_reason_t r = esp_reset_reason();
   bool afterDip = r == ESP_RST_BROWNOUT || r == ESP_RST_DEEPSLEEP;
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) afterDip = false;  // PRG: start anyway
-  xlog("battery %.2f V%s", g_v, afterDip ? " after a power dip" : "");
+  xlog("battery %.2f V%s (adc %.0f/%.0f mV)", g_v, afterDip ? " after a power dip" : "", g_rawLow, g_rawHigh);
   if (afterDip && g_v > 0 && g_v < kResumeV) sleepUntilCharged(g_v);
 }
 
@@ -72,6 +85,9 @@ void batteryLoop() {
 }
 
 void batteryJson(JsonObject parent) {
+  JsonArray raw = parent["battery_adc_mv"].to<JsonArray>();  // [switch LOW, switch HIGH]
+  raw.add((int)lroundf(g_rawLow));
+  raw.add((int)lroundf(g_rawHigh));
   if (g_v > 0) {
     parent["battery_v"] = roundf(g_v * 100) / 100;
     parent["battery_pct"] = batteryPercent();
