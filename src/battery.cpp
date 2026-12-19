@@ -45,6 +45,10 @@ float readVolts() {
   pinMode(PIN_VBAT_CTRL, INPUT);  // divider off between reads
   float a = g_rawLow / 1000.0f * VBAT_DIVIDER;
   float b = g_rawHigh / 1000.0f * VBAT_DIVIDER;
+#ifdef XRPT_BOARD_V4
+  // V4: the divider is on only with the switch HIGH; the LOW reading wanders.
+  return plausible(b) ? b : 0;
+#endif
   bool pa = plausible(a), pb = plausible(b);
   if (pa && pb) return a < b ? a : b;
   if (pa) return a;
