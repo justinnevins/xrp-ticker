@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.2
+
+### Fixed
+- V4 battery meter jumped between 0% and 100%. The V4 now reads the battery only with the divider switched on.
+
 ## 2.7.1
 
 ### Added
