@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.3
+
+### Fixed
+- V3 battery meter on battery power: it could drop to 0% for a few minutes and then jump back. The V3 now reads the battery with the divider switched on.
+
 ## 2.7.2
 
 ### Fixed

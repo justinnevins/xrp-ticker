@@ -33,9 +33,7 @@ float readOnce(int ctrlLevel) {
 bool plausible(float v) { return v >= kNoReadingV && v <= kMaxV; }
 
 // Volts at the battery, or 0 when there is no usable reading. The switch level that turns the
-// divider on differs by board revision, so read both. With the divider off the pin floats up,
-// which reads far above any real cell voltage, so keep the reading that is in range (the lower
-// one if both are).
+// divider on differs by board revision, so read both and pick per board below.
 float readVolts() {
   pinMode(PIN_VBAT_CTRL, OUTPUT);
   // Default 11 dB attenuation. With 2.5 dB the reading was right at boot but about 2.6x too
@@ -49,10 +47,10 @@ float readVolts() {
   // V4: the divider is on only with the switch HIGH; the LOW reading wanders.
   return plausible(b) ? b : 0;
 #endif
-  bool pa = plausible(a), pb = plausible(b);
-  if (pa && pb) return a < b ? a : b;
-  if (pa) return a;
-  if (pb) return b;
+  // V3: the divider is on with the switch LOW. On battery the HIGH reading drifts down, so it
+  // is only a fallback for boards where LOW gives nothing usable.
+  if (plausible(a)) return a;
+  if (plausible(b)) return b;
   return 0;
 }
 
