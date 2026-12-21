@@ -40,7 +40,9 @@ jobs:
       - name: Merge image
         run: python scripts/merge_image.py --out dist
       - name: Manifest
-        run: python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --out dist/manifest.json
+        run: |
+          python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --out dist/manifest.json
+          python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --name "XRP Ticker (Heltec V4)" --factory xrp-ticker-v4-factory.bin --out dist/manifest-v4.json
       - name: Release notes
         run: |
           python - <<'PY'
@@ -86,7 +88,7 @@ jobs:
         run: |
           mkdir -p _site/firmware
           cp -r site/. _site/
-          cp dist/manifest.json dist/xrp-ticker-factory.bin _site/firmware/
+          cp dist/manifest.json dist/xrp-ticker-factory.bin dist/manifest-v4.json dist/xrp-ticker-v4-factory.bin _site/firmware/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
