@@ -34,7 +34,7 @@ No port in the list? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Pick your pair and node
 
-Open http://xrp-ticker.local in a browser on the same network. If the name does not load, use the IP address shown on the Network view of the screen.
+Open http://xrp-ticker-XXXX.local in a browser on the same network. XXXX is the 4 characters after `XRPT-` in the setup hotspot name, and the Network view of the screen shows the full address. Each ticker has its own, so two tickers on one network do not clash. If the name does not load, use the IP address shown on the Network view.
 
 The settings app has seven tabs:
 
@@ -91,7 +91,7 @@ If the ticker has no Wi-Fi, or cannot join it twice in a row, it starts a hotspo
 
 ## Updating
 
-Open http://xrp-ticker.local, go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
+Open the settings app (http://xrp-ticker-XXXX.local), go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
 
 ## Protect your settings
 
@@ -111,7 +111,7 @@ Set an admin password on the Wi-Fi tab if others share your network. The web app
 
 - Ticker: [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/).
 - Optional display node: [Heltec Mesh Node T114](https://heltec.org/project/mesh-node-t114/) with its TFT screen.
-- Heltec WiFi LoRa 32 V4: each release also has a V4 build (`xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`). It is not yet tested on hardware, and the browser installer flashes the V3 build only. To try it, flash the V4 factory image with esptool as shown in [Building from source](docs/DEVELOPING.md#build-the-factory-image).
+- Heltec WiFi LoRa 32 V4: tested on hardware (setup, prices, updates and the LoRa radio). Pick "Heltec V4" in the browser installer. Each release has `xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`; use the V4 app file for updates.
 
 ## License
 

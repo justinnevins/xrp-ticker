@@ -433,10 +433,21 @@ bool cfgNeedsReboot(JsonVariantConst a, JsonVariantConst b) {
   return strcmp(na, nb) != 0;
 }
 
+const char *const kDefaultDeviceName = "xrp-ticker";
+static std::string s_nameSuffix;
+
+void cfgSetNameSuffix(const std::string &suffix) { s_nameSuffix = suffix; }
+const std::string &cfgNameSuffix() { return s_nameSuffix; }
+
+std::string cfgEffectiveName(const std::string &saved, const std::string &suffix) {
+  if (saved == kDefaultDeviceName && !suffix.empty()) return saved + "-" + suffix;
+  return saved;
+}
+
 void cfgToStruct(JsonVariantConst d, Config &c) {
   c.wifiSsid = d["wifi"]["ssid"] | "";
   c.wifiPass = d["wifi"]["pass"] | "";
-  c.name = d["device"]["name"] | "xrp-ticker";
+  c.name = cfgEffectiveName(d["device"]["name"] | kDefaultDeviceName, s_nameSuffix);
   c.adminPass = d["device"]["admin_pass"] | "";
   c.nodes.clear();
   for (JsonVariantConst n : d["nodes"].as<JsonArrayConst>()) c.nodes.push_back({n["url"] | "", n["insecure"] | false});

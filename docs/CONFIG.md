@@ -2,7 +2,7 @@
 
 XRP Ticker keeps one configuration, stored as JSON in flash (NVS namespace `xrpt`, key `cfg`). There are four ways to change it, and all of them follow the same rules:
 
-- The settings app at http://xrp-ticker.local
+- The settings app at http://xrp-ticker-XXXX.local (address on the Network view)
 - The HTTP API (`POST /api/config`)
 - Serial commands (`XRPT SET`)
 - Improv Wi-Fi in the browser installer (Wi-Fi name and password only)
@@ -51,7 +51,7 @@ Each error message below is exactly what the device returns.
 | `v` | Must be 1 | Unsupported config version |
 | `wifi.ssid` | 0 to 32 bytes. Empty means not set up yet | Wi-Fi name is too long |
 | `wifi.pass` | Empty, or 8 to 63 bytes | Wi-Fi password must be 8 to 63 characters |
-| `device.name` | 1 to 24 characters from `a-z 0-9 -`, no dash at either end. Also the mDNS name (`<name>.local`) | Use 1-24 lowercase letters, digits or dashes |
+| `device.name` | 1 to 24 characters from `a-z 0-9 -`, no dash at either end. Also the mDNS name (`<name>.local`). The default `xrp-ticker` becomes `xrp-ticker-XXXX` on the network, with XXXX from the board's MAC, so each ticker gets its own address | Use 1-24 lowercase letters, digits or dashes |
 | `device.admin_pass` | 0 to 64 bytes. Empty means no password | Password is too long |
 | `nodes` | 1 to 3 objects, tried in order | Node must look like ws://host:port/ or wss://host:port/ |
 | `nodes[].url` | `ws://` or `wss://`, then a host name or IPv4 address, an optional port (1 to 65535) and an optional path. Port defaults to 80 for `ws` and 443 for `wss`. Path defaults to `/` | same as above |
@@ -235,7 +235,7 @@ An unknown name returns 400 `Unknown action`.
 `POST /update` takes the app image (`xrp-ticker-app.bin`), not the factory image. The ticker checks the image before it writes anything. It rejects the file with 400 `Not an XRP Ticker app image` if the header is wrong or the project name is not `xrp-ticker`. It rejects it with 400 `Image too large` if the file does not fit. Factory images start with the bootloader, so this check stops them from being flashed by mistake.
 
 ```bash
-curl -u admin:PASSWORD -F firmware=@xrp-ticker-app.bin http://xrp-ticker.local/update
+curl -u admin:PASSWORD -F firmware=@xrp-ticker-app.bin http://xrp-ticker-XXXX.local/update
 ```
 
 ### Captive portal routes

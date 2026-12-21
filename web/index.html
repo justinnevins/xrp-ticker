@@ -454,7 +454,7 @@ function wifiTab(){
     F("Network name (SSID)","wifi.ssid",ss),
     F("Password","wifi.pass",I(cfg.wifi,"pass",{type:"password",autocomplete:"new-password"}),"Leave as is to keep the saved password.")));
   m.append(h("div",{"class":"card"},h("h2",null,"Device"),
-    F("Device name","device.name",I(cfg.device,"name",{maxlength:24,autocapitalize:"none",spellcheck:"false"}),"The ticker will be reachable at http://<name>.local"),
+    F("Device name","device.name",I(cfg.device,"name",{maxlength:24,autocapitalize:"none",spellcheck:"false"}),"The ticker will be reachable at http://<name>.local. Left as xrp-ticker, it uses "+((st&&st.default_name)||"xrp-ticker-XXXX")+" so each ticker on your network gets its own address."),
     F("Admin password","device.admin_pass",I(cfg.device,"admin_pass",{type:"password",autocomplete:"new-password"}),"Optional. Asked before any change.")));
   return m;
 }
@@ -509,8 +509,15 @@ function systemTab(){
     h("div",{"class":"f",style:"margin-top:16px"},h("label",null,h("span",null,"Factory reset erases all settings. Type the device name to confirm."),fc)),fb));
   var lc=st&&st.last_crash;
   if(lc)m.append(h("div",{"class":"card"},h("h2",null,"Last crash"),
-    h("p",{"class":"muted"},lc.cause+" in task "+lc.task+" at "+lc.pc+". Backtrace: "+lc.bt+" (firmware "+lc.elf+")"),
+    h("p",{"class":"muted"},(lc.this_fw===false?"From older firmware, not the version running now. ":"")+lc.cause+" in task "+lc.task+" at "+lc.pc+". Backtrace: "+lc.bt+" (firmware "+lc.elf+")"),
     h("div",{"class":"acts"},B("Clear crash report","",function(){act("clear-crash")}))));
+  var bl=st&&st.boots;
+  if(bl&&bl.length){
+    var RS={POWERON:"Power on",SW:"Restart by software",PANIC:"Crash",INT_WDT:"Watchdog (interrupt)",TASK_WDT:"Watchdog (task)",WDT:"Watchdog",BROWNOUT:"Power dip (brownout)",EXT:"Reset pin",DEEPSLEEP:"Wake from sleep"};
+    var ul=h("ul",{"class":"muted"});
+    bl.forEach(function(b){var t=b.prev_run_s==null?"":", after "+(b.prev_run_s<120?b.prev_run_s+" s":Math.round(b.prev_run_s/60)+" min")+" running";ul.append(h("li",null,(RS[b.reason]||b.reason)+t))});
+    m.append(h("div",{"class":"card"},h("h2",null,"Recent restarts"),h("p",{"class":"muted"},(st.battery_v!=null?"Battery: "+st.battery_v.toFixed(2)+" V. ":"")+"Newest first. Total boots: "+st.boot_count+". Repeated power dips mean the battery is low or the USB supply or cable is too weak."),ul));
+  }
   m.append(h("details",{"class":"card"},h("summary",null,"State"),pr));
   return m;
 }
@@ -540,7 +547,7 @@ async function save(){
     if(r.status===400&&j.errors){errs={};j.errors.forEach(function(e){errs[e.path]=e.msg});showErrs(j.errors)}
     else if(!r.ok||!j.ok)toast(errMsg(j)||"Save failed","bad");
     else{
-      var o=JSON.parse(orig),net=JSON.stringify(o.wifi)!==JSON.stringify(cfg.wifi)||o.device.name!==cfg.device.name,nm=cfg.device.name;
+      var o=JSON.parse(orig),net=JSON.stringify(o.wifi)!==JSON.stringify(cfg.wifi)||o.device.name!==cfg.device.name,nm=cfg.device.name==="xrp-ticker"&&st&&st.default_name?st.default_name:cfg.device.name;
       orig=JSON.stringify(cfg);$("#save").hidden=true;
       if(j.reboot){
         reloadOn=!net;

@@ -94,6 +94,20 @@ static void expectOk(const char *incoming) {
   TEST_ASSERT_TRUE_MESSAGE(ok, m.c_str());
 }
 
+void test_effective_name() {
+  TEST_ASSERT_EQUAL_STRING("xrp-ticker-7420", cfgEffectiveName("xrp-ticker", "7420").c_str());
+  TEST_ASSERT_EQUAL_STRING("office", cfgEffectiveName("office", "7420").c_str());
+  TEST_ASSERT_EQUAL_STRING("xrp-ticker", cfgEffectiveName("xrp-ticker", "").c_str());
+  JsonDocument d;
+  cfgDefaults(d);
+  Config c;
+  cfgSetNameSuffix("ca88");
+  cfgToStruct(d, c);
+  TEST_ASSERT_EQUAL_STRING("xrp-ticker-ca88", c.name.c_str());
+  TEST_ASSERT_EQUAL_STRING("xrp-ticker", d["device"]["name"]);  // saved value is untouched
+  cfgSetNameSuffix("");
+}
+
 void test_defaults_valid() {
   JsonDocument d;
   cfgDefaults(d);
@@ -796,5 +810,6 @@ int main(int, char **) {
   RUN_TEST(test_frame_alert_roundtrip);
   RUN_TEST(test_mesh_decode_roundtrip);
   RUN_TEST(test_cfg_mesh_data_min);
+  RUN_TEST(test_effective_name);
   return UNITY_END();
 }

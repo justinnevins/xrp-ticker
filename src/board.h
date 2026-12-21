@@ -20,3 +20,8 @@
 #define PIN_BUTTON      0    // PRG, active low
 #define PIN_LED         35
 #define OLED_I2C_ADDR   0x3C
+// Battery: VBAT through a divider to GPIO1, divider switched by GPIO37. The enable level
+// differs between board revisions (V3.0/3.1 LOW, V3.2 and V4 HIGH), so battery.cpp tries both.
+#define PIN_VBAT_ADC    1
+#define PIN_VBAT_CTRL   37
+#define VBAT_DIVIDER    (4.9f * 1.045f)

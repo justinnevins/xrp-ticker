@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The browser installer has a board choice: Heltec V3 or Heltec V4. The V4 needs no USB driver.
+
+### Changed
+- The installer's "After install" step points to the ticker's own address (http://xrp-ticker-XXXX.local) instead of http://xrp-ticker.local.
+
+## 2.7.3
+
+### Fixed
+- V3 battery meter on battery power: it could drop to 0% for a few minutes and then jump back. The V3 now reads the battery with the divider switched on.
+
+## 2.7.2
+
+### Fixed
+- V4 battery meter jumped between 0% and 100%. The V4 now reads the battery only with the divider switched on.
+
+## 2.7.1
+
+### Added
+- Battery meter on the T114: a battery icon in the top line and the voltage and charge on the Status screen. The V4 shows the same meter as the V3.
+
+### Fixed
+- Battery reading. In 2.7.0 it was right just after start but then read far too high, so the battery meter showed nothing and the low battery guard could not act once the ticker was running.
+
+## 2.7.0
+
+### Added
+- Low battery guard. On a nearly empty battery the ticker used to restart over and over, because starting Wi-Fi pulled the battery under the safe level. Now, after such a power dip, it checks the battery first. If it is low, the screen shows "Battery low" and the ticker sleeps, checking again every 10 minutes, and starts once the battery is charged. Press PRG to start it anyway.
+- Battery meter: a small battery icon in the top bar of the ticker, chart and portfolio views, and the charge in percent on the Network view. The charge is a rough estimate from the battery voltage.
+- Recent restarts on the System tab: why each of the last 8 starts happened (power on, power dip, crash, watchdog, software) and how long the ticker ran before it. Also in `/api/state` as `boots`, `boot_count`, `battery_v` and `battery_pct`.
+
+### Changed
+- The Last crash card says when the saved crash came from older firmware (`this_fw` in `/api/state`).
+
+## 2.6.0
+
+### Changed
+- Each ticker now has its own address on the network, so two or more tickers on one network no longer clash. A ticker on the default name answers at `xrp-ticker-XXXX.local`, where XXXX is the 4 characters after `XRPT-` in its setup hotspot name. The Network view on the screen shows the full address. A ticker you renamed keeps its name. After this update, `xrp-ticker.local` no longer reaches a default-named ticker, so update any bookmarks.
+
 ## 2.5.1
 
 ### Fixed

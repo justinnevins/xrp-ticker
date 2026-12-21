@@ -40,6 +40,10 @@ li { margin-bottom: var(--space-2); }
 .warn { color: var(--warning); font-size: var(--fs-sm); margin: 0; }
 .note { color: var(--muted); font-size: var(--fs-sm); margin: var(--space-3) 0 0; }
 .unsupported { color: var(--muted); font-size: var(--fs-sm); }
+.board { border: 0; padding: 0; margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.board legend { font-weight: 600; margin-bottom: var(--space-2); }
+.board label { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
+.board input { width: 20px; height: 20px; }
 details { margin-top: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4) var(--space-5); }
 summary { cursor: pointer; font-weight: 600; }
 details ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); }
@@ -57,13 +61,18 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 
   <section class="card" aria-labelledby="install-h">
     <h2 id="install-h">Install</h2>
+    <fieldset class="board">
+      <legend>Your board</legend>
+      <label><input type="radio" name="board" value="v3" checked> Heltec V3</label>
+      <label><input type="radio" name="board" value="v4"> Heltec V4</label>
+    </fieldset>
     <ol>
-      <li>Plug the Heltec V3 into USB</li>
-      <li>Click Install and pick the port (CP210x or USB to UART)</li>
+      <li>Plug the <span id="board-name">Heltec V3</span> into USB</li>
+      <li>Click Install and pick the port (<span id="port-name">CP210x or USB to UART</span>)</li>
       <li>Enter your Wi-Fi when asked</li>
     </ol>
     <div class="install">
-      <esp-web-install-button manifest="firmware/manifest.json">
+      <esp-web-install-button id="installer" manifest="firmware/manifest.json">
         <button slot="activate" type="button">Install</button>
         <span slot="unsupported" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
         <span slot="not-allowed" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
@@ -74,14 +83,15 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 
   <section class="card" aria-labelledby="after-h">
     <h2 id="after-h">After install</h2>
-    <p>Open <a href="http://xrp-ticker.local">http://xrp-ticker.local</a> to pick your pair and node.</p>
+    <p>Open the address on the ticker's Network view, <code>http://xrp-ticker-XXXX.local</code>, to pick your pair and node. XXXX matches the hotspot name the ticker showed during setup.</p>
     <p class="note">No Wi-Fi prompt? The ticker shows a hotspot name and PIN. On your phone, join that network with the PIN as the password, then finish setup on the page that opens.</p>
   </section>
 
   <details>
     <summary>Drivers</summary>
     <ul>
-      <li>Windows: No port listed? Install the <a href="https://www.silabs.com/developer/usb-to-uart-bridge-vcp-drivers" rel="noopener">Silicon Labs CP210x driver</a></li>
+      <li>Heltec V4: no driver needed on any system. It shows up as USB JTAG/serial debug unit</li>
+      <li>Heltec V3 on Windows: No port listed? Install the <a href="https://www.silabs.com/developer/usb-to-uart-bridge-vcp-drivers" rel="noopener">Silicon Labs CP210x driver</a></li>
       <li>Linux: <code>sudo usermod -aG dialout $USER</code>, then log out and in</li>
       <li>macOS: none</li>
     </ul>
@@ -92,7 +102,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
     <p>A Heltec Mesh Node T114 can show your ticker's prices on a color screen, over the LoRa mesh. <a href="t114.html">Set up a T114</a></p>
   </section>
 
-  <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" rel="noopener">Heltec WiFi LoRa 32 V3</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" rel="noopener">Heltec Mesh Node T114</a></p>
+  <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" rel="noopener">Heltec WiFi LoRa 32 V3</a> or <a href="https://heltec.org/project/wifi-lora-32-v4/" rel="noopener">V4</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" rel="noopener">Heltec Mesh Node T114</a></p>
 </main>
 <footer>
   <a href="https://github.com/justinnevins/xrp-ticker" rel="noopener">GitHub</a>
@@ -100,6 +110,18 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
   <span>MIT license</span>
 </footer>
 <script>
+var boards = {
+  v3: { name: "Heltec V3", port: "CP210x or USB to UART", manifest: "firmware/manifest.json" },
+  v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json" }
+};
+document.querySelectorAll('input[name="board"]').forEach(function (r) {
+  r.addEventListener("change", function () {
+    var b = boards[r.value];
+    document.getElementById("installer").setAttribute("manifest", b.manifest);
+    document.getElementById("board-name").textContent = b.name;
+    document.getElementById("port-name").textContent = b.port;
+  });
+});
 fetch("firmware/manifest.json", { cache: "no-cache" })
   .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
   .then(function (m) { if (m && m.version) document.getElementById("fw-version").textContent = "v" + m.version; })

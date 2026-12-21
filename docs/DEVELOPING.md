@@ -169,4 +169,4 @@ CI runs the tests and a full firmware build on every push. Pushing a tag that st
 
 `web/index.html` is plain HTML, CSS and JavaScript. Edit it, then build. The build gzips it into `include/web_index_gz.h` (a generated file that git ignores). Keep it under 40 KB gzipped. CI fails the build above that.
 
-The app talks to the ticker's API, so test changes on a real board: flash the firmware, then open http://xrp-ticker.local.
+The app talks to the ticker's API, so test changes on a real board: flash the firmware, then open http://xrp-ticker-XXXX.local (the address is on the Network view).
