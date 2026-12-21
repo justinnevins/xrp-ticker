@@ -111,7 +111,7 @@ Set an admin password on the Wi-Fi tab if others share your network. The web app
 
 - Ticker: [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/).
 - Optional display node: [Heltec Mesh Node T114](https://heltec.org/project/mesh-node-t114/) with its TFT screen.
-- Heltec WiFi LoRa 32 V4: each release also has a V4 build (`xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`). It is not yet tested on hardware, and the browser installer flashes the V3 build only. To try it, flash the V4 factory image with esptool as shown in [Building from source](docs/DEVELOPING.md#build-the-factory-image).
+- Heltec WiFi LoRa 32 V4: tested on hardware (setup, prices, updates and the LoRa radio). Pick "Heltec V4" in the browser installer. Each release has `xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`; use the V4 app file for updates.
 
 ## License
 

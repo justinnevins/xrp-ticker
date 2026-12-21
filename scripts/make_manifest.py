@@ -2,6 +2,7 @@
 """Write the ESP Web Tools manifest.json for the factory image.
 
 Usage: python scripts/make_manifest.py --version 2.0.0 --out dist/manifest.json
+       python scripts/make_manifest.py --version 2.0.0 --factory xrp-ticker-v4-factory.bin --out dist/manifest-v4.json
 """
 import argparse
 import json
@@ -12,16 +13,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--factory", default="xrp-ticker-factory.bin", help="factory image file name, next to the manifest")
+    ap.add_argument("--name", default="XRP Ticker")
     a = ap.parse_args()
     version = a.version[1:] if a.version.startswith("v") else a.version
     manifest = {
-        "name": "XRP Ticker",
+        "name": a.name,
         "version": version,
         "new_install_prompt_erase": True,
         "builds": [
             {
                 "chipFamily": "ESP32-S3",
-                "parts": [{"path": "xrp-ticker-factory.bin", "offset": 0}],
+                "parts": [{"path": a.factory, "offset": 0}],
             }
         ],
     }

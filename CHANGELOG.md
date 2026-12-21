@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The browser installer has a board choice: Heltec V3 or Heltec V4. The V4 needs no USB driver.
+
+### Changed
+- The installer's "After install" step points to the ticker's own address (http://xrp-ticker-XXXX.local) instead of http://xrp-ticker.local.
+
 ## 2.7.3
 
 ### Fixed
