@@ -33,6 +33,7 @@ h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-3); }
 ol { margin: 0 0 var(--space-5); padding-left: var(--space-5); }
 li { margin-bottom: var(--space-2); }
 .install { margin: var(--space-4) 0; }
+.install a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .install button, .install a.btn {
   height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm);
   background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer;
@@ -65,7 +66,9 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
       <legend>Your board</legend>
       <label><input type="radio" name="board" value="v3" checked> Heltec V3</label>
       <label><input type="radio" name="board" value="v4"> Heltec V4</label>
+      <label><input type="radio" name="board" value="t114"> Heltec T114 (second screen)</label>
     </fieldset>
+    <div id="esp-steps">
     <ol>
       <li>Plug the <span id="board-name">Heltec V3</span> into USB</li>
       <li>Click Install and pick the port (<span id="port-name">CP210x or USB to UART</span>)</li>
@@ -79,9 +82,20 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
       </esp-web-install-button>
     </div>
     <p class="note">A fresh install erases saved settings. To update without losing settings, use System &gt; Firmware in the ticker's settings page.</p>
+    </div>
+    <div id="t114-steps" hidden>
+    <ol>
+      <li>Click Download. The file goes to your Downloads folder.
+        <div class="install"><a class="btn" id="t114-download" href="https://github.com/justinnevins/xrp-ticker/releases/latest/download/xrp-ticker-t114.uf2" download>Download T114 firmware</a></div></li>
+      <li>Plug the T114 into USB, then press its reset button twice quickly. A new drive appears, like a USB stick.</li>
+      <li>Drag the downloaded file onto that drive. The T114 restarts and shows "Not set up".</li>
+    </ol>
+    <p class="note">No drive after two presses? Press twice again, a little faster, and use a USB data cable. This replaces Meshtastic on the T114. To update later, repeat these steps. Settings stay.</p>
+    <p><a href="t114.html#set-h">Next: link the T114 to your ticker</a></p>
+    </div>
   </section>
 
-  <section class="card" aria-labelledby="after-h">
+  <section class="card" id="after" aria-labelledby="after-h">
     <h2 id="after-h">After install</h2>
     <p>Open the address on the ticker's Network view, <code>http://xrp-ticker-XXXX.local</code>, to pick your pair and node. XXXX matches the hotspot name the ticker showed during setup.</p>
     <p class="note">No Wi-Fi prompt? The ticker shows a hotspot name and PIN. On your phone, join that network with the PIN as the password, then finish setup on the page that opens.</p>
@@ -99,7 +113,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 
   <section class="card" aria-labelledby="t114-h">
     <h2 id="t114-h">Second screen</h2>
-    <p>A Heltec Mesh Node T114 can show your ticker's prices on a color screen, over the LoRa mesh. <a href="t114.html">Set up a T114</a></p>
+    <p>A Heltec Mesh Node T114 can show your ticker's prices on a color screen, over the LoRa mesh. To install it, pick Heltec T114 under Your board above. <a href="t114.html">T114 setup page</a></p>
   </section>
 
   <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" rel="noopener">Heltec WiFi LoRa 32 V3</a> or <a href="https://heltec.org/project/wifi-lora-32-v4/" rel="noopener">V4</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" rel="noopener">Heltec Mesh Node T114</a></p>
@@ -112,11 +126,16 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 <script>
 var boards = {
   v3: { name: "Heltec V3", port: "CP210x or USB to UART", manifest: "firmware/manifest.json" },
-  v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json" }
+  v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json" },
+  t114: { name: "Heltec T114", uf2: true }
 };
 document.querySelectorAll('input[name="board"]').forEach(function (r) {
   r.addEventListener("change", function () {
     var b = boards[r.value];
+    document.getElementById("esp-steps").hidden = !!b.uf2;
+    document.getElementById("after").hidden = !!b.uf2;
+    document.getElementById("t114-steps").hidden = !b.uf2;
+    if (b.uf2) return;
     document.getElementById("installer").setAttribute("manifest", b.manifest);
     document.getElementById("board-name").textContent = b.name;
     document.getElementById("port-name").textContent = b.port;
