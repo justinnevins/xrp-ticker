@@ -4,6 +4,7 @@
 
 ### Added
 - The browser installer has a board choice: Heltec V3 or Heltec V4. The V4 needs no USB driver.
+- The installer also lists the Heltec T114. Picking it shows a one-click firmware download and three steps to copy it onto the T114.
 
 ### Changed
 - The installer's "After install" step points to the ticker's own address (http://xrp-ticker-XXXX.local) instead of http://xrp-ticker.local.
