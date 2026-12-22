@@ -112,7 +112,8 @@ int radioStart() {
   if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setCRC(2);
   if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setRxBoostedGainMode(true);
   if (rc == RADIOLIB_ERR_NONE) {
-    // Receive sensitivity patch for the SX1262 (register 0x8B5 bit 0), as Meshtastic applies it.
+    // Set register 0x8B5 bit 0: a receive sensitivity setting for the SX1262 that is not in the
+    // Semtech datasheet but is widely used with Heltec boards.
     if (g_mod->SPIsetRegValue(0x8B5, 0x01, 0, 0) != RADIOLIB_ERR_NONE) xlog("rx patch failed");
     g_radio.setPacketReceivedAction(onRx);
     rc = g_radio.startReceive();
