@@ -13,6 +13,8 @@
 #include "board.h"
 #include "config_schema.h"
 #include "currency.h"
+#include "feed.h"
+#include "mesh.h"
 #include "net.h"
 #include "price_engine.h"
 #include "state.h"
@@ -131,6 +133,12 @@ struct Frame {
   float chart[kChartPoints];
   int chartN = 0;
   bool spark = false;  // sparkline on the ticker view
+  // Receive-only mode.
+  bool rx = false;
+  int rxAgeS = -1;  // since the last prices, -1 = none yet
+  bool rxStale = false;
+  int hours = 0;    // span of the sender's change figure
+  float hi = 0, lo = 0;
 };
 
 static bool viewInList(const String &v) {
@@ -143,20 +151,14 @@ static bool isRotating(const String &v) { return v == "ticker" || v == "chart" |
 
 // Must hold the state lock. Returns the effective shown index.
 static int clampShown() {
-  int n = g_state.pairCount;
-  int cnt = (int)g_cfg.pairs.size();
-  if (cnt < n) n = cnt;
+  int n = statePairCount();
   if (n <= 0) return 0;
   if (g_state.shownPair < 0 || g_state.shownPair >= n) g_state.shownPair = 0;
   return g_state.shownPair;
 }
 
-static void pairLabelLocked(int idx, String &out) {
-  if (idx >= 0 && idx < (int)g_cfg.pairs.size())
-    out = g_cfg.pairs[idx].label.c_str();
-  else
-    out = "";
-}
+// A receive-only ticker has no portfolio: it asks no node for balances.
+static bool viewUsable(const String &v) { return !(stateReceiveOnly() && v == "portfolio"); }
 
 static void collect(Frame &f) {
   StateGuard g;
@@ -178,7 +180,24 @@ static void collect(Frame &f) {
   f.pairCount = g_state.pairCount;
   int idx = clampShown();
   f.shown = idx;
-  if (idx < (int)g_cfg.pairs.size()) {
+  f.rx = stateReceiveOnly();
+  if (f.rx) {
+    if (g_state.rxAtS) {
+      f.rxAgeS = (int)(nowS() - g_state.rxAtS);
+      f.rxStale = (uint32_t)f.rxAgeS > feed::staleAfterS(g_state.rxEveryMin);
+    }
+    if (idx < g_state.pairCount) {
+      const RxPair &r = g_state.rx[idx];
+      f.label = r.label.c_str();
+      f.symbol = r.symbol.c_str();
+      f.decimals = r.decimals;
+      f.hours = r.hours;
+      f.hi = r.hi;
+      f.lo = r.lo;
+    } else {
+      f.label = "XRP Ticker";
+    }
+  } else if (idx < (int)g_cfg.pairs.size()) {
     const PairCfg &pc = g_cfg.pairs[idx];
     f.label = pc.label.c_str();
     f.symbol = pc.symbol.c_str();
@@ -212,7 +231,9 @@ static String priceStr(const Frame &f, double v) { return f.symbol + fmtNum(v, f
 static void drawHeader(const Frame &f, const String &left, bool wifiUp) {
   text(0, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, left);
   const char *st;
-  if (f.mode == Mode::Connecting || !wifiUp)
+  if (f.rx)
+    st = f.rxAgeS < 0 ? "WAIT" : f.rxStale ? "STALE" : "MESH";
+  else if (f.mode == Mode::Connecting || !wifiUp)
     st = "NO WIFI";
   else if (f.nodeConnected && price::has(f.mid))
     st = "LIVE";
@@ -255,8 +276,29 @@ static void drawSpark(const Frame &f, int x, int y, int w, int h) {
   }
 }
 
+static String fmtAge(int s) {
+  if (s < 120) return String(s) + "s";
+  if (s < 7200) return String(s / 60) + "m";
+  return String(s / 3600) + "h";
+}
+
+static void drawWaiting() {
+  MeshRxInfo r = meshRxInfo();
+  if (!r.ok) {
+    drawCentered(20, r.msg.length() ? r.msg : String("Starting radio..."));
+  } else {
+    drawCentered(16, "Waiting for mesh");
+    drawCentered(30, String(r.freq, 3) + " MHz");
+  }
+  drawCentered(50, "Hold PRG: settings");
+}
+
 static void drawTicker(const Frame &f, bool wifiUp) {
   drawHeader(f, f.label, wifiUp);
+  if (f.rx && !price::has(f.mid)) {
+    drawWaiting();
+    return;
+  }
   if (!price::has(f.mid)) {
     String msg;
     if (f.mode == Mode::Connecting || !wifiUp || !f.nodeConnected)
@@ -279,12 +321,26 @@ static void drawTicker(const Frame &f, bool wifiUp) {
     snprintf(b, sizeof(b), "%c %.2f%%", f.pct > 0 ? '^' : 'v', fabs(f.pct));
     ch = b;
   }
+  // The sender's change covers hours, not this ticker's alert window.
+  if (f.rx) ch = f.hours > 0 ? ch + " " + String(f.hours) + "h" : String("");
   if (f.spark && f.chartN >= 2) {
     // 24h sparkline on the left of the change row, change on the right.
     drawSpark(f, 0, 43, kSparkW, 9);
     text(127, 41, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, ch);
   } else {
     drawCentered(41, ch);
+  }
+
+  if (f.rx) {
+    // No bid or ask in the frames: show the sender's range, or how old the price is.
+    if (f.rxStale)
+      drawCentered(53, "No update for " + fmtAge(f.rxAgeS));
+    else if (f.lo > 0 && f.hi > 0) {
+      text(0, 53, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "L " + fmtNum(f.lo, f.decimals));
+      text(127, 53, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "H " + fmtNum(f.hi, f.decimals));
+    } else
+      drawCentered(53, "Updated " + fmtAge(f.rxAgeS) + " ago");
+    return;
   }
 
   // Same bottom row for every pair: bid and ask from the order book. The AMM
@@ -299,8 +355,12 @@ static void drawTicker(const Frame &f, bool wifiUp) {
 
 static void drawChart(const Frame &f, bool wifiUp) {
   drawHeader(f, f.label + " 24h", wifiUp);
+  if (f.rx && !price::has(f.mid)) {
+    drawWaiting();
+    return;
+  }
   if (f.chartN < 2) {
-    drawCentered(26, "Collecting data (1/min)");
+    drawCentered(26, f.rx ? "Collecting data" : "Collecting data (1/min)");
     return;
   }
   float lo = f.chart[0], hi = f.chart[0];
@@ -348,7 +408,8 @@ static void drawLogoView(const Frame &f, bool wifiUp) {
   display.drawXbm(2, 12, kXrpLogo40W, kXrpLogo40H, kXrpLogo40);
   const int right = 127, maxW = 127 - (2 + kXrpLogo40W + 10);  // 0.25x clear space
   if (!price::has(f.mid)) {
-    text(right, 20, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, (f.mode == Mode::Connecting || !wifiUp) ? "NO WIFI" : "...");
+    const char *st = f.rx ? "WAIT" : (f.mode == Mode::Connecting || !wifiUp) ? "NO WIFI" : "...";
+    text(right, 20, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, st);
     text(right, 36, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, f.label);
     return;
   }
@@ -369,6 +430,7 @@ static void drawLogoView(const Frame &f, bool wifiUp) {
     snprintf(b, sizeof(b), "%c %.2f%%", f.pct > 0 ? '^' : 'v', fabs(f.pct));
     ch = b;
   }
+  if (f.rx && f.rxStale) ch = "STALE " + fmtAge(f.rxAgeS);
   text(right, 48, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, ch);
 }
 
@@ -383,7 +445,23 @@ static String fitRow(String host, const String &suffix, bool trimHost) {
   return host;
 }
 
+static void drawReceiveStatus(const Frame &f, bool wifiUp) {
+  MeshRxInfo r = meshRxInfo();
+  text(0, 0, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "Receive only");
+  if (batteryPercent() >= 0)
+    text(127, 0, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "Bat " + String(batteryPercent()) + "%");
+  text(0, 13, ArialMT_Plain_10, TEXT_ALIGN_LEFT, r.ok ? String(r.freq, 3) + " MHz" : r.msg);
+  text(0, 26, ArialMT_Plain_10, TEXT_ALIGN_LEFT,
+       f.rxAgeS < 0 ? String("Nothing heard yet") : "Last prices " + fmtAge(f.rxAgeS) + " ago");
+  text(0, 39, ArialMT_Plain_10, TEXT_ALIGN_LEFT, r.heard ? "Signal " + String(r.rssi) + " dBm" : String("Signal -"));
+  text(0, 52, ArialMT_Plain_10, TEXT_ALIGN_LEFT, wifiUp ? "IP " + f.ip : String("No Wi-Fi (not needed)"));
+}
+
 static void drawNetwork(const Frame &f, bool wifiUp) {
+  if (f.rx) {
+    drawReceiveStatus(f, wifiUp);
+    return;
+  }
   String host = hostOf(f.nodeUrl);
   if (host.length() == 0) host = "-";
   String row1;
@@ -649,10 +727,15 @@ void displayLoop() {
   bool wantInvert = false;
   {
     StateGuard g;
-    if (!viewInList(g_state.view)) {
-      g_state.view = g_cfg.views.empty() ? String("ticker") : String(g_cfg.views[0].c_str());
+    if (!viewInList(g_state.view) || !viewUsable(g_state.view)) {
+      g_state.view = "ticker";
+      for (const auto &v : g_cfg.views)
+        if (viewUsable(v.c_str())) {
+          g_state.view = v.c_str();
+          break;
+        }
     }
-    int n = g_state.pairCount < (int)g_cfg.pairs.size() ? g_state.pairCount : (int)g_cfg.pairs.size();
+    int n = statePairCount();
     uint32_t t = nowS();
     if (g_cfg.rotateS > 0 && isRotating(g_state.view) && n > 1 && t - gLastRotateS >= (uint32_t)g_cfg.rotateS) {
       g_state.shownPair = (g_state.shownPair + 1) % n;
@@ -667,7 +750,7 @@ void displayLoop() {
           if (p.alertAtS != 0 && t - p.alertAtS < (uint32_t)g_cfg.alertWindowMin * 60U) {
             char b[24];
             snprintf(b, sizeof(b), "%+.2f%%", price::has(p.pct) ? p.pct : 0.0);
-            pendingToast = String(g_cfg.pairs[idx].label.c_str()) + " " + b;
+            pendingToast = statePairLabel(idx) + " " + b;
           }
           p.alertPending = false;
         }
@@ -745,6 +828,7 @@ void displayNextView() {
   for (size_t i = 0; i < v.size(); i++)
     if (g_state.view == v[i].c_str()) cur = i;
   size_t next = (cur >= v.size()) ? 0 : (cur + 1) % v.size();
+  for (size_t i = 0; i < v.size() && !viewUsable(v[next].c_str()); i++) next = (next + 1) % v.size();
   g_state.view = v[next].c_str();
 }
 
@@ -752,14 +836,14 @@ void displayNextPair() {
   String label;
   {
     StateGuard g;
-    int n = g_state.pairCount < (int)g_cfg.pairs.size() ? g_state.pairCount : (int)g_cfg.pairs.size();
+    int n = statePairCount();
     if (n > 0) {
       g_state.shownPair = (clampShown() + 1) % n;
       gLastRotateS = nowS();
-      pairLabelLocked(g_state.shownPair, label);
+      label = statePairLabel(g_state.shownPair);
     }
   }
-  displayToast("Pair: " + label, 1500);
+  if (label.length()) displayToast("Pair: " + label, 1500);
 }
 
 void displayToast(const String &text, uint32_t ms) {

@@ -24,6 +24,7 @@ JsonDocument g_cfgDoc;
 Config g_cfg;
 
 static SemaphoreHandle_t s_mtx = nullptr;
+static bool s_receiveOnly = false;
 static volatile bool s_rebootPending = false;
 static volatile uint32_t s_rebootAtMs = 0;
 
@@ -36,6 +37,19 @@ void stateUnlock() {
   if (s_mtx) xSemaphoreGiveRecursive(s_mtx);
 }
 
+bool stateReceiveOnly() { return s_receiveOnly; }
+
+int statePairCount() {
+  if (s_receiveOnly) return g_state.pairCount;
+  int cfg = (int)g_cfg.pairs.size();
+  return g_state.pairCount < cfg ? g_state.pairCount : cfg;
+}
+
+String statePairLabel(int idx) {
+  if (idx < 0 || idx >= statePairCount()) return "";
+  return s_receiveOnly ? g_state.rx[idx].label.c_str() : g_cfg.pairs[idx].label.c_str();
+}
+
 void stateInit() {
   if (!s_mtx) s_mtx = xSemaphoreCreateRecursiveMutex();
   JsonDocument loaded;
@@ -43,7 +57,9 @@ void stateInit() {
   StateGuard g;
   g_cfgDoc = loaded;
   cfgToStruct(g_cfgDoc.as<JsonVariantConst>(), g_cfg);
-  int n = (int)g_cfg.pairs.size();
+  s_receiveOnly = g_cfg.meshReceive;
+  // A receive-only ticker learns its pairs from the sender.
+  int n = s_receiveOnly ? 0 : (int)g_cfg.pairs.size();
   if (n > CFG_MAX_PAIRS) n = CFG_MAX_PAIRS;
   g_state.pairCount = n;
   for (int i = 0; i < CFG_MAX_PAIRS; i++) {
@@ -118,11 +134,7 @@ String stateJson() {
     const PairState &p = s.pairs[idx];
     JsonObject pair = d["pair"].to<JsonObject>();
     pair["index"] = idx;
-    if (idx < (int)g_cfg.pairs.size()) {
-      pair["label"] = String(g_cfg.pairs[idx].label.c_str());
-    } else {
-      pair["label"] = "";
-    }
+    pair["label"] = statePairLabel(idx);
     setNum(pair, "bid", p.bid);
     setNum(pair, "ask", p.ask);
     setNum(pair, "amm", p.amm);

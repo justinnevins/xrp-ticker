@@ -8,6 +8,8 @@
 #include <math.h>
 
 #include "board.h"
+#include "display_ui.h"
+#include "feed.h"
 #include "mesh_proto.h"
 #include "net.h"
 #include "serial_cmd.h"
@@ -44,6 +46,8 @@ struct Status {
   String msg, last;
   float freq = 0;
   uint32_t sent = 0, lastS = 0;
+  uint32_t heard = 0;
+  int rssi = 0;
 } g_st;
 
 uint32_t g_nodeNum = 0;
@@ -93,6 +97,162 @@ bool radioUp(const mesh::Radio &r, String &err) {
   g_radioInit = true;
   g_radio.sleep();
   return true;
+}
+
+// ---------- receive-only ----------
+
+volatile bool g_rxFlag = false;
+feed::Seen g_seen;
+
+void IRAM_ATTR onRx() { g_rxFlag = true; }
+
+bool listen(String &err) {
+  g_rxFlag = false;
+  int rc = g_radio.setRxBoostedGainMode(true);
+  if (rc == RADIOLIB_ERR_NONE) {
+    g_radio.setPacketReceivedAction(onRx);
+    rc = g_radio.startReceive();
+  }
+  if (rc != RADIOLIB_ERR_NONE) err = "LoRa radio error " + String(rc);
+  return rc == RADIOLIB_ERR_NONE;
+}
+
+// Forgets everything heard, e.g. when the channel changes.
+void clearFeed() {
+  StateGuard g;
+  for (int i = 0; i < CFG_MAX_PAIRS; i++) {
+    g_state.pairs[i] = PairState();
+    g_state.rx[i] = RxPair();
+  }
+  g_state.pairCount = 0;
+  g_state.shownPair = 0;
+  g_state.rxAtS = 0;
+}
+
+void applyState(const tf::State &st) {
+  StateGuard g;
+  uint32_t now = nowS(), ms = millis();
+  int oldN = g_state.pairCount;
+  std::string labels[CFG_MAX_PAIRS];
+  for (int i = 0; i < oldN; i++) labels[i] = g_state.rx[i].label;
+  std::string shown = g_state.shownPair < oldN ? labels[g_state.shownPair] : std::string();
+
+  int n = (int)st.pairs.size();
+  if (n > CFG_MAX_PAIRS) n = CFG_MAX_PAIRS;
+  std::vector<PairState> next(n);
+  // Keep each pair's history, matched by label, in the sender's current order.
+  for (int i = 0; i < n; i++) {
+    int from = feed::findLabel(labels, oldN, st.pairs[i].label);
+    if (from >= 0) next[i] = std::move(g_state.pairs[from]);
+  }
+  uint32_t maxGapS = feed::staleAfterS(st.everyMin);
+  g_state.shownPair = 0;
+  for (int i = 0; i < CFG_MAX_PAIRS; i++) {
+    g_state.pairs[i] = i < n ? std::move(next[i]) : PairState();
+    g_state.rx[i] = RxPair();
+    if (i >= n) continue;
+    const tf::Pair &p = st.pairs[i];
+    PairState &ps = g_state.pairs[i];
+    double mid = price::clean(p.mid);
+    feed::addPrice(ps.hist, ps.mid, ps.updatedMs / 1000, mid, now, maxGapS);
+    ps.mid = mid;
+    ps.pct = p.hasChange ? (double)p.changePct : NAN;
+    ps.updatedMs = ms ? ms : 1;
+    RxPair &r = g_state.rx[i];
+    r.label = p.label;
+    r.symbol = p.symbol;
+    r.decimals = p.decimals;
+    r.hours = p.hasChange ? p.hours : 0;
+    if (p.hasRange) {
+      r.hi = p.hi;
+      r.lo = p.lo;
+    }
+    if (p.label == shown) g_state.shownPair = i;
+  }
+  g_state.pairCount = n;
+  g_state.rxEveryMin = st.everyMin;
+  g_state.rxAtS = now ? now : 1;
+}
+
+void noteHeard(int rssi) {
+  xSemaphoreTake(g_stMx, portMAX_DELAY);
+  g_st.heard++;
+  g_st.rssi = rssi;
+  xSemaphoreGive(g_stMx);
+}
+
+void handleFrame(const uint8_t *buf, size_t len, const mesh::Link &link) {
+  mesh::RxPacket p;
+  if (!mesh::decodePacket(buf, len, link.ch, p)) return;
+  if (p.portnum != tf::kPort || g_seen.check(p.from, p.id)) return;
+  tf::State st;
+  tf::Alert al;
+  int rssi = (int)lroundf(g_radio.getRSSI());
+  switch (tf::decode(p.payload.data(), p.payload.size(), st, al)) {
+    case tf::kState:
+      if (st.pairs.empty()) return;
+      noteHeard(rssi);
+      applyState(st);
+      xlog("mesh rx %u pairs %d dBm", (unsigned)st.pairs.size(), rssi);
+      break;
+    case tf::kAlert: {
+      noteHeard(rssi);
+      uint32_t timeoutS;
+      bool led;
+      {
+        StateGuard g;
+        timeoutS = (uint32_t)g_cfg.payTimeoutS;
+        led = g_cfg.payLed;
+      }
+      displayAlert(al.title.c_str(), al.big.c_str(), al.sub.c_str(), timeoutS, led);
+      xlog("mesh rx alert");
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void pollRadio(const mesh::Link &link) {
+  if (!g_rxFlag) return;
+  g_rxFlag = false;
+  uint8_t buf[256];
+  size_t len = g_radio.getPacketLength();
+  int rc = len > 0 && len <= sizeof(buf) ? g_radio.readData(buf, len) : RADIOLIB_ERR_PACKET_TOO_LONG;
+  if (rc == RADIOLIB_ERR_NONE) handleFrame(buf, len, link);
+  g_radio.startReceive();
+}
+
+// The whole task for a receive-only ticker. Nothing here transmits.
+void receiveTask() {
+  std::string curUrl;
+  mesh::Link link;
+  bool up = false;
+  for (;;) {
+    std::string url;
+    {
+      StateGuard g;
+      url = g_cfg.meshUrl;
+    }
+    if (url != curUrl) {
+      curUrl = url;
+      up = false;
+      clearFeed();
+      std::string perr;
+      String rerr;
+      if (!mesh::parseShareUrl(url, link, perr, kMaxPowerDbm)) {
+        setStatus(true, false, perr.c_str(), 0);
+      } else if (!radioUp(link.radio, rerr) || !listen(rerr)) {
+        setStatus(true, false, rerr, link.radio.freqMHz);
+      } else {
+        up = true;
+        setStatus(true, true, "", link.radio.freqMHz);
+        xlog("mesh listening %.3f MHz ch=%s", link.radio.freqMHz, link.ch.name.c_str());
+      }
+    }
+    if (up) pollRadio(link);
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
 }
 
 // Sends one frame. Returns true on success and records it.
@@ -183,6 +343,7 @@ std::vector<uint8_t> stateFrame(const std::vector<mesh::Quote> &qs, int everyMin
 }
 
 void task(void *) {
+  if (stateReceiveOnly()) receiveTask();  // never returns
   std::string curUrl;
   mesh::Link link;
   bool up = false;
@@ -317,14 +478,14 @@ void meshBegin() {
   g_nodeNum = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
   g_stMx = xSemaphoreCreateMutex();
   g_q = xQueueCreate(6, sizeof(Msg));
-  xTaskCreatePinnedToCore(task, "mesh", 6144, nullptr, 1, nullptr, 1);
+  xTaskCreatePinnedToCore(task, "mesh", 8192, nullptr, 1, nullptr, 1);
 }
 
 void meshPayment(const String &text, const String &big, const String &sub) {
   bool on, feed;
   {
     StateGuard g;
-    on = !g_cfg.meshUrl.empty() && g_cfg.meshPayments;
+    on = !g_cfg.meshUrl.empty() && g_cfg.meshPayments && !stateReceiveOnly();
     feed = g_cfg.meshDataMin > 0;
   }
   if (!on) return;
@@ -338,8 +499,21 @@ bool meshTest() {
     StateGuard g;
     on = !g_cfg.meshUrl.empty();
   }
-  if (!on) return false;
+  if (!on || stateReceiveOnly()) return false;
   return enqueue("XRP Ticker test message");
+}
+
+MeshRxInfo meshRxInfo() {
+  MeshRxInfo r;
+  if (!g_stMx) return r;
+  xSemaphoreTake(g_stMx, portMAX_DELAY);
+  r.ok = g_st.ok;
+  r.msg = g_st.msg;
+  r.freq = g_st.freq;
+  r.heard = g_st.heard;
+  r.rssi = g_st.rssi;
+  xSemaphoreGive(g_stMx);
+  return r;
 }
 
 void meshStateJson(JsonObject o) {
@@ -355,5 +529,17 @@ void meshStateJson(JsonObject o) {
   char id[12];
   snprintf(id, sizeof(id), "!%08x", (unsigned)g_nodeNum);
   o["node"] = id;
+  if (stateReceiveOnly()) {
+    o["rx"] = true;
+    o["heard"] = g_st.heard;
+    o["rssi"] = g_st.rssi;
+  }
   xSemaphoreGive(g_stMx);
+  if (stateReceiveOnly()) {
+    // Age of the last prices, and whether they are too old to trust. state lock is recursive.
+    StateGuard g;
+    int32_t age = g_state.rxAtS ? (int32_t)(nowS() - g_state.rxAtS) : -1;
+    o["ago_s"] = age;
+    o["stale"] = age >= 0 && (uint32_t)age > feed::staleAfterS(g_state.rxEveryMin);
+  }
 }

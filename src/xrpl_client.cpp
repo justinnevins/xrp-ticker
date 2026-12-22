@@ -764,7 +764,8 @@ void clientTask(void *) {
       StateGuard g;
       run = g_state.mode == Mode::Run;
     }
-    if (!run || !WiFi.isConnected()) {
+    // A receive-only ticker takes its prices from the mesh and talks to no node.
+    if (!run || !WiFi.isConnected() || stateReceiveOnly()) {
       if (g_ws) teardown();
       g_nextAttemptMs = 0;
       vTaskDelay(pdMS_TO_TICKS(200));

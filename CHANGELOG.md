@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Receive-only mode for the Heltec V3 and V4: a second ticker shows the prices and payment alerts another ticker sends over the mesh. It needs no Wi-Fi and never transmits. Set it on the Meshtastic card.
+
 ## 2.8.0
 
 ### Added

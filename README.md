@@ -70,7 +70,7 @@ When a watched address receives a payment, or a price crosses a level you set, a
 
 ## Send prices to a Meshtastic channel
 
-The board's LoRa radio can broadcast to a private Meshtastic channel. Any Meshtastic node or phone app that has the channel then shows the messages, with no Wi-Fi needed at that end. The ticker only sends. It does not receive or relay.
+The board's LoRa radio can broadcast to a private Meshtastic channel. Any Meshtastic node or phone app that has the channel then shows the messages, with no Wi-Fi needed at that end. A ticker set to send does not receive or relay.
 
 1. In the Meshtastic app on one of your nodes, create a private channel (for example `XRP`) with its own key.
 2. Share only that channel and copy its link (`https://meshtastic.org/e/#...`). The link holds the channel key, the region and the radio preset.
@@ -80,6 +80,15 @@ The board's LoRa radio can broadcast to a private Meshtastic channel. Any Meshta
 A price message looks like `XRP/USD 0.7599 +3.7%/24h H0.7692 L0.7148`. The ticker also announces itself as "XRP Ticker" every 3 hours, so apps show a name instead of a number. Public and default channels are refused. Supported regions are the 863 to 928 MHz ones, such as US, EU_868 and ANZ. To turn it off, clear the link.
 
 Meshtastic is a registered trademark of Meshtastic LLC. This project is not affiliated with it.
+
+## Second ticker: receive only
+
+A second Heltec V3 or V4 can show your ticker's prices and payment alerts over the mesh, with no Wi-Fi. It never transmits.
+
+1. On the sending ticker, turn on **Feed display nodes every (minutes)** on the Meshtastic card.
+2. On the second ticker, open its settings (join its setup hotspot if it has no Wi-Fi yet). On the Alerts tab, paste the same channel link, set **This ticker** to **Receives only**, and save.
+
+It restarts and waits for the first prices. Pairs, symbols and decimals come from the sender. The screen says STALE after three missed updates. Price level and big move alerts and the portfolio view are off. To change settings later, hold PRG for 8 seconds.
 
 ## Second screen: Heltec T114
 
