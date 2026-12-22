@@ -2,6 +2,9 @@
 
 ## 2.8.0
 
+### Fixed
+- T114: the radio is now restarted every minute and gets the SX1262 receive sensitivity patch. This targets lost reception away from the ticker.
+
 ### Added
 - A product page with a waitlist is now the site's front page. The browser installer moved to install.html.
 - The browser installer has a board choice: Heltec V3 or Heltec V4. The V4 needs no USB driver.
