@@ -34,7 +34,7 @@ This is the default config. Defaults apply when flash holds no config (first boo
   "wallets": [],
   "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
   "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
-  "mesh": { "url": "", "every_min": 15, "payments": true, "data_min": 0 },
+  "mesh": { "url": "", "role": "send", "every_min": 15, "payments": true, "data_min": 0 },
   "display": {
     "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
@@ -79,6 +79,7 @@ Each error message below is exactly what the device returns.
 | `payments.timeout_s` | 0 to 3600. 0 = stays until PRG | Close after must be 0 (wait for PRG) to 3600 seconds |
 | `payments.led` | true or false | Must be on or off |
 | `mesh.url` | Empty (off) or a Meshtastic share link holding exactly one private channel. Secret: masked on read | (reason from the link check) |
+| `mesh.role` | `send` or `receive`. `receive` needs a link: the ticker shows what another ticker sends, needs no Wi-Fi and never transmits. Changing it restarts the ticker | Role must be send or receive, or Paste the channel link to receive |
 | `mesh.every_min` | 5 to 1440. Minutes between price text lines | Send every 5 to 1440 minutes |
 | `mesh.payments` | true or false. Also send payments received | Must be on or off |
 | `mesh.data_min` | 0 (off) or 2 to 60. Minutes between data frames for display nodes (see [T114.md](T114.md)) | Display feed must be off (0) or every 2 to 60 minutes |
@@ -200,7 +201,7 @@ Results:
 | `dismiss` | Closes the alert on screen (same as PRG while an alert shows) |
 | `test-payment` | Shows a sample payment alert with the saved settings |
 | `test-price` | Shows a sample price level alert for the first pair |
-| `mesh-test` | Sends a test message to the Meshtastic channel. 400 `Set up a Meshtastic channel first` if no link is saved |
+| `mesh-test` | Sends a test message to the Meshtastic channel. 400 `Set up a Meshtastic channel first` if no link is saved, or `This ticker only receives` |
 | `clear-crash` | Erases the saved crash report (`last_crash`) |
 
 An unknown name returns 400 `Unknown action`.

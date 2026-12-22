@@ -58,6 +58,7 @@ struct Config {
   int payTimeoutS = 0;     // 0 = until PRG
   bool payLed = true;
   std::string meshUrl;     // Meshtastic channel share link, "" = off
+  bool meshReceive = false; // role "receive": show prices heard on the channel, never transmit
   int meshEveryMin = 15;
   bool meshPayments = true;
   int meshDataMin = 0;     // ticker data frames for display nodes every N minutes, 0 = off

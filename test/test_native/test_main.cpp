@@ -12,6 +12,7 @@
 #include "aes_lite.h"
 #include "mesh_proto.h"
 #include "ticker_frame.h"
+#include "feed.h"
 
 void setUp() {}
 void tearDown() {}
@@ -773,6 +774,57 @@ void test_cfg_mesh_data_min() {
   }
 }
 
+void test_cfg_mesh_role() {
+  JsonDocument stored, out;
+  cfgDefaults(stored);
+  std::vector<CfgError> errs;
+  Config c;
+  cfgToStruct(stored.as<JsonVariantConst>(), c);
+  TEST_ASSERT_FALSE(c.meshReceive);
+  // Receive needs a channel link.
+  JsonDocument noLink;
+  noLink["mesh"]["role"] = "receive";
+  TEST_ASSERT_FALSE(cfgMerge(stored.as<JsonVariantConst>(), noLink.as<JsonVariantConst>(), out, errs));
+  TEST_ASSERT_EQUAL_STRING("mesh.role", errs[0].path.c_str());
+  JsonDocument bad;
+  bad["mesh"]["role"] = "both";
+  TEST_ASSERT_FALSE(cfgMerge(stored.as<JsonVariantConst>(), bad.as<JsonVariantConst>(), out, errs));
+  JsonDocument in;
+  in["mesh"]["role"] = "receive";
+  in["mesh"]["url"] = kL32;
+  TEST_ASSERT_TRUE(cfgMerge(stored.as<JsonVariantConst>(), in.as<JsonVariantConst>(), out, errs));
+  cfgToStruct(out.as<JsonVariantConst>(), c);
+  TEST_ASSERT_TRUE(c.meshReceive);
+  // Changing the role restarts the ticker.
+  TEST_ASSERT_TRUE(cfgNeedsReboot(stored.as<JsonVariantConst>(), out.as<JsonVariantConst>()));
+  TEST_ASSERT_FALSE(cfgNeedsReboot(out.as<JsonVariantConst>(), out.as<JsonVariantConst>()));
+}
+
+void test_feed_history_follows_time() {
+  TEST_ASSERT_EQUAL(900, (int)feed::staleAfterS(5));
+  TEST_ASSERT_EQUAL(900, (int)feed::staleAfterS(0));
+  price::PairHistory h;
+  h.reset(5);
+  feed::addPrice(h, NAN, 0, 1.0, 600, 900);
+  TEST_ASSERT_EQUAL(1, h.chartCount());
+  feed::addPrice(h, 1.0, 600, 2.0, 900, 900);  // 5 minutes later: one point per minute
+  TEST_ASSERT_EQUAL(6, h.chartCount());
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, h.chartAt(4));
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, h.chartAt(5));
+  feed::addPrice(h, 2.0, 900, 3.0, 6000, 900);  // after an outage nothing is filled in
+  TEST_ASSERT_EQUAL(7, h.chartCount());
+}
+
+void test_feed_labels_and_duplicates() {
+  std::string labels[2] = {"XRP/USD", "XRP/EUR"};
+  TEST_ASSERT_EQUAL(1, feed::findLabel(labels, 2, "XRP/EUR"));
+  TEST_ASSERT_EQUAL(-1, feed::findLabel(labels, 2, "XRP/GBP"));
+  feed::Seen seen;
+  TEST_ASSERT_FALSE(seen.check(1, 100));
+  TEST_ASSERT_TRUE(seen.check(1, 100));  // a relayed copy
+  TEST_ASSERT_FALSE(seen.check(2, 100));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_currency_usd_kept);
@@ -811,5 +863,8 @@ int main(int, char **) {
   RUN_TEST(test_mesh_decode_roundtrip);
   RUN_TEST(test_cfg_mesh_data_min);
   RUN_TEST(test_effective_name);
+  RUN_TEST(test_cfg_mesh_role);
+  RUN_TEST(test_feed_history_follows_time);
+  RUN_TEST(test_feed_labels_and_duplicates);
   return UNITY_END();
 }

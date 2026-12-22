@@ -86,7 +86,8 @@ bool authOk() {
   {
     StateGuard g;
     pass = g_cfg.adminPass;
-    wifiSet = !g_cfg.wifiSsid.empty();
+    // A receive-only ticker is set up even without Wi-Fi, so the password still applies.
+    wifiSet = !g_cfg.wifiSsid.empty() || stateReceiveOnly();
   }
   if (pass.empty() || !wifiSet) return true;
   String want = String("Basic ") + b64(String("admin:") + pass.c_str());
@@ -290,7 +291,7 @@ void handleAction() {
     }
   } else if (act == "mesh-test") {
     if (!meshTest()) {
-      sendMsg(400, "Set up a Meshtastic channel first");
+      sendMsg(400, stateReceiveOnly() ? "This ticker only receives" : "Set up a Meshtastic channel first");
       return;
     }
   } else if (act == "factory-reset") {

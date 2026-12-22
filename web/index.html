@@ -225,15 +225,15 @@ function loop(){
 }
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")tick()});
 function head(){
-  var p=$("#pill"),s=fails>=3?"off":(fails>0||!st||st.mode==="connecting"||(st.node&&!st.node.connected))?"re":"live";
-  p.className="pill "+s;p.lastChild.textContent={live:"Live",re:"Reconnecting",off:"Offline"}[s];
+  var p=$("#pill"),m0=st&&st.mesh,s=fails>=3?"off":(fails>0||!st||(m0&&m0.rx?!m0.ok||m0.stale||m0.ago_s<0:st.mode==="connecting"||(st.node&&!st.node.connected)))?"re":"live";
+  p.className="pill "+s;p.lastChild.textContent={live:"Live",re:m0&&m0.rx?"Waiting":"Reconnecting",off:"Offline"}[s];
   if(st){
     $("#nm").textContent=st.name;$("#fw").textContent="v"+st.fw;document.title=st.name;
-    $("#info").textContent=(st.pair?st.pair.label+" "+(st.pair.mid==null?"-":st.pair.mid)+" - ":"")+(st.node&&st.node.connected?"Ledger "+st.node.ledger:"Node offline");
+    $("#info").textContent=(st.pair?st.pair.label+" "+(st.pair.mid==null?"-":st.pair.mid)+" - ":"")+(m0&&m0.rx?"Receive only":st.node&&st.node.connected?"Ledger "+st.node.ledger:"Node offline");
     if(st.mode==="setup"&&!location.hash&&!st.__r){st.__r=1;location.hash="#wifi"}
     $("#dz").hidden=!st.overlay;
   }
-  var b=$("#bn"),m=fails>=3?"Lost contact with the ticker. Retrying...":st&&st.mode==="setup"?"Connect your ticker to Wi-Fi to finish setup.":"";
+  var b=$("#bn"),m=fails>=3?"Lost contact with the ticker. Retrying...":st&&st.mode==="setup"?st.mesh&&st.mesh.rx?"Settings mode. Choose Exit setup mode on the System tab when you are done.":"Connect your ticker to Wi-Fi to finish setup.":"";
   if(b.textContent!==m){b.textContent="";if(m)b.append(h("div",{"class":"banner"+(fails>=3?"":" info"),role:"alert"},m))}
   if(tabNow==="system"){var pr=$("#sj");if(pr&&st)pr.textContent=JSON.stringify(st,null,1)}
 }
@@ -387,15 +387,17 @@ function alertsTab(){
       closeSel(pa,"payments.timeout_s")),
     C(pa,"led","Blink the LED"),tb("test-payment","Show test payment")));
   var ms=cfg.mesh,mst=st&&st.mesh,mt=h("span",{"class":"muted",role:"status"});
-  var mstat=!ms.url?"Off":!mst?"":!mst.ok?(mst.msg||"Starting..."):(mst.freq?mst.freq.toFixed(3)+" MHz, ":"")+mst.sent+" sent"+(mst.ago_s>=0?", last "+Math.round(mst.ago_s/60)+" min ago":"");
+  var rx=ms.role==="receive",ago=mst&&mst.ago_s>=0?", last "+Math.round(mst.ago_s/60)+" min ago":"";
+  var mstat=!ms.url?"Off":!mst?"":!mst.ok?(mst.msg||"Starting..."):(mst.freq?mst.freq.toFixed(3)+" MHz, ":"")+(mst.rx?mst.heard+" received":mst.sent+" sent")+ago;
   m.append(h("div",{"class":"card"},h("h2",null,"Meshtastic channel"),
-    h("p",{"class":"muted"},"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
+    h("p",{"class":"muted"},rx?"Shows the prices and payment alerts that another XRP Ticker sends to this channel. No Wi-Fi needed, and this ticker never transmits. Pairs come from the sending ticker. Price level and big move alerts are off. To change settings without Wi-Fi, hold PRG for 8 seconds.":"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
+    F("This ticker","mesh.role",h("select",{"aria-label":"This ticker",onchange:function(){ms.role=this.value;ch(this);render()}},[["send","Sends prices to the channel"],["receive","Receives only (no Wi-Fi needed)"]].map(function(x){return h("option",{value:x[0],selected:ms.role===x[0]},x[1])})),rx?"The sending ticker needs \"Feed display nodes\" turned on. Saving restarts this ticker.":null),
     F("Channel link (empty = off)","mesh.url",I(ms,"url",{spellcheck:"false",placeholder:"https://meshtastic.org/e/#..."}),"In the Meshtastic app, share only this one private channel and paste the link. It holds the channel key, so keep it private."),
-    h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear."),
+    rx?null:[h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear."),
       F("Feed display nodes every (minutes, 0 = off)","mesh.data_min",I(ms,"data_min",{type:"number",min:0,max:60},1),"For XRP Ticker display nodes on the same channel. Small data frames that Meshtastic apps do not show.")),
-    C(ms,"payments","Also send payments received"),
+    C(ms,"payments","Also send payments received")],
     mstat?h("p",{"class":"muted"},"Status: "+mstat):null,
-    h("div",{"class":"acts"},B("Send test message","",async function(){
+    rx?null:h("div",{"class":"acts"},B("Send test message","",async function(){
       if(dirty()){mt.textContent="Save changes first, then test.";return}
       mt.textContent="";await act("mesh-test");mt.textContent="Sending now. Check the channel on your Meshtastic node.";
     }),mt)));

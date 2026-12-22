@@ -24,6 +24,7 @@ static const uint32_t kSetupIdleMs = 15UL * 60UL * 1000UL;
 static const uint32_t kLostToSetupMs = 300000;
 static const uint32_t kInfoEveryMs = 2000;
 static const uint32_t kConnectRetryMs = 2000;
+static const uint32_t kReceiveRetryMs = 60000;  // receive-only: pause between failed joins
 static const uint8_t kReasonAssocLeave = 8;
 
 static const IPAddress kApIp(192, 168, 4, 1);
@@ -267,11 +268,14 @@ static void loopConnecting(uint32_t now) {
     return;
   }
   NetCfg c = loadCfg();
+  // A receive-only ticker works without Wi-Fi, so it never opens the hotspot by itself.
+  bool rxOnly = stateReceiveOnly();
   if (c.ssid.length() == 0) {
-    enterSetup(false);
+    if (!rxOnly) enterSetup(false);
     return;
   }
   if (!s_joining) {
+    if (rxOnly && s_failures > 0 && (uint32_t)(now - s_joinStart) < kJoinTimeoutMs + kReceiveRetryMs) return;
     beginJoin(c.ssid, c.pass);
     s_joining = true;
     s_joinStart = now;
@@ -282,7 +286,7 @@ static void loopConnecting(uint32_t now) {
     failJoin();
     s_joining = false;
     s_failures++;
-    if (s_failures >= 2) enterSetup(false);
+    if (s_failures >= 2 && !rxOnly) enterSetup(false);
   }
 }
 
@@ -338,7 +342,7 @@ static void loopRun(uint32_t now) {
     s_nextReconnect = now + s_backoffMs;
     s_backoffMs = std::min<uint32_t>(s_backoffMs * 2, 30000);
   }
-  if ((uint32_t)(now - s_lostSince) >= kLostToSetupMs) {
+  if ((uint32_t)(now - s_lostSince) >= kLostToSetupMs && !stateReceiveOnly()) {
     s_lostSince = 0;
     enterSetup(false);
   }
@@ -402,7 +406,7 @@ void netBegin() {
   WiFi.setAutoReconnect(false);
   WiFi.setSleep(false);
   s_lastInfo = 0;
-  if (c.ssid.length() == 0) {
+  if (c.ssid.length() == 0 && !stateReceiveOnly()) {
     enterSetup(false);
   } else {
     enterConnecting();

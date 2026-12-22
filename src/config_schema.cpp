@@ -26,7 +26,7 @@ static const char *kDefaults = R"JSON({
   "wallets": [],
   "alerts": { "pct": 2.0, "window_min": 5, "flash_s": 3, "timeout_s": 0, "led": true },
   "payments": { "address": "", "min_xrp": 0.1, "timeout_s": 0, "led": true },
-  "mesh": { "url": "", "every_min": 15, "payments": true, "data_min": 0 },
+  "mesh": { "url": "", "role": "send", "every_min": 15, "payments": true, "data_min": 0 },
   "display": {
     "brightness": 255, "flip": true, "shift": true, "tz": "UTC0", "sparkline": true,
     "night": { "on": false, "start": "22:00", "end": "07:00", "brightness": 16 }
@@ -391,6 +391,14 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
       if (!mesh::parseShareUrl(u.as<const char *>(), l, m)) errs.push_back({"mesh.url", m});
     }
   }
+  {
+    JsonVariantConst r = d["mesh"]["role"];
+    const char *s = r.is<const char *>() ? r.as<const char *>() : "";
+    if (strcmp(s, "send") && strcmp(s, "receive"))
+      err("mesh.role", "Role must be send or receive");
+    else if (strcmp(s, "receive") == 0 && !*(d["mesh"]["url"] | ""))
+      err("mesh.role", "Paste the channel link to receive");
+  }
   if (!isIntIn(d["mesh"]["every_min"], 5, 1440)) err("mesh.every_min", "Send every 5 to 1440 minutes");
   if (!d["mesh"]["payments"].is<bool>()) err("mesh.payments", "Must be on or off");
   {
@@ -429,6 +437,8 @@ bool cfgNeedsReboot(JsonVariantConst a, JsonVariantConst b) {
     serializeJson(b[k], y);
     if (x != y) return true;
   }
+  // Receive-only changes how Wi-Fi, the XRPL client and the radio run, so it takes a restart.
+  if (strcmp(a["mesh"]["role"] | "send", b["mesh"]["role"] | "send") != 0) return true;
   const char *na = a["device"]["name"] | "", *nb = b["device"]["name"] | "";
   return strcmp(na, nb) != 0;
 }
@@ -482,6 +492,7 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
   c.payLed = d["payments"]["led"] | true;
   c.meshUrl = d["mesh"]["url"] | "";
   c.meshEveryMin = d["mesh"]["every_min"] | 15;
+  c.meshReceive = strcmp(d["mesh"]["role"] | "send", "receive") == 0;
   c.meshPayments = d["mesh"]["payments"] | true;
   c.meshDataMin = d["mesh"]["data_min"] | 0;
   c.sparkline = d["display"]["sparkline"] | true;
