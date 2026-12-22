@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- T114: the radio is now restarted every minute and gets the SX1262 receive sensitivity patch. This targets lost reception away from the ticker.
+
 ### Added
 - The browser installer has a board choice: Heltec V3 or Heltec V4. The V4 needs no USB driver.
 - The installer also lists the Heltec T114. Picking it shows a one-click firmware download and three steps to copy it onto the T114.
