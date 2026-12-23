@@ -9,19 +9,21 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
 .draft{background:#c8371e;color:#fff;text-align:center;font-size:14px;padding:6px}
 header,section,footer{max-width:1100px;margin:auto;padding:24px 16px}
-nav{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;font-weight:700}
+nav span{white-space:nowrap}
 nav a{color:var(--acc);font-weight:600;text-decoration:none}
 .hero{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:center;min-height:60vh}
 h1{font-size:clamp(36px,6vw,54px);line-height:1.05;margin:0 0 14px}
 .sub{font-size:19px;color:var(--mute);max-width:46ch}
 .price{font-size:28px;font-weight:700;margin:18px 0 4px}.price span{font-size:16px;color:var(--mute);font-weight:400}
 form{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-input[type=email]{flex:1 1 220px;min-height:48px;font:16px inherit;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink)}
-button{min-height:48px;padding:0 22px;border:0;border-radius:8px;background:var(--acc);color:#04130c;font:700 16px inherit;cursor:pointer}
+input[type=email]{flex:1 1 220px;min-height:48px;font:inherit;font-size:16px;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink)}
+button{min-height:48px;padding:0 22px;border:0;border-radius:8px;background:var(--acc);color:#04130c;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 label.kit{display:flex;gap:8px;align-items:center;width:100%;color:var(--mute);font-size:15px;min-height:44px}
 label.kit input{width:20px;height:20px;accent-color:var(--acc)}
 #ok{color:var(--acc);font-weight:600;min-height:1.5em}
-svg{width:100%;height:auto;filter:drop-shadow(0 30px 60px rgba(35,209,139,.15))}
+.shot{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule)}
+@media (max-width:900px){.hero{gap:20px}.shot{order:-1}.price span{display:block}}
 .feats{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .feat{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:18px}
 .feat b{display:block;font-size:18px;margin-bottom:4px}
@@ -43,16 +45,7 @@ footer a{color:var(--mute)}
 <div id="ok" role="status"></div>
 </form>
 </div>
-<svg viewBox="0 0 520 300" role="img" aria-label="Drawing of the ticker: a small black device with a glowing screen showing an XRP price and a chart">
-<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3139"/><stop offset="1" stop-color="#14181d"/></linearGradient></defs>
-<rect x="30" y="40" width="460" height="220" rx="26" fill="url(#b)" stroke="#39424c"/>
-<rect x="110" y="80" width="300" height="150" rx="6" fill="#020304" stroke="#1d242b"/>
-<text x="128" y="112" fill="#dfe9f3" font-family="Space Grotesk,sans-serif" font-size="16">XRP/USD</text>
-<text x="392" y="112" fill="#23d18b" font-family="Space Grotesk,sans-serif" font-size="16" text-anchor="end">+3.7%</text>
-<text x="128" y="160" fill="#fff" font-family="Space Grotesk,sans-serif" font-size="44" font-weight="700">0.7599</text>
-<polyline fill="none" stroke="#dfe9f3" stroke-width="2" points="128,214 150,208 170,211 190,200 210,203 230,192 250,196 270,186 290,190 310,180 330,184 350,174 372,178 392,170"/>
-<circle cx="70" cy="150" r="9" fill="#0c0f12" stroke="#39424c"/><circle cx="450" cy="150" r="9" fill="#0c0f12" stroke="#39424c"/>
-</svg>
+<img class="shot" src="assets/ticker-demo.jpg" width="1223" height="698" alt="The XRP Ticker: a small 3D-printed case with a blue screen showing the XRP price">
 </section>
 <section>
 <h2>What it does</h2>
@@ -63,6 +56,6 @@ footer a{color:var(--mute)}
 <div class="feat"><b>Open source</b><p>The firmware is MIT licensed and updates over Wi-Fi from a settings page.</p></div>
 </div>
 </section>
-<footer>Already have a Heltec V3 or V4? <a href="install.html">Install the firmware in your browser</a>. Source on <a href="https://github.com/justinnevins/xrp-ticker">GitHub</a>.<br>XRP Ticker is an independent project. It is not affiliated with Ripple or the XRPL Foundation. Prices shown in the drawing are an example.</footer>
+<footer>Already have a Heltec V3 or V4? <a href="install.html">Install the firmware in your browser</a>. Source on <a href="https://github.com/justinnevins/xrp-ticker">GitHub</a>.<br>XRP Ticker is an independent project. It is not affiliated with Ripple or the XRPL Foundation. The price in the photo was live when it was taken.</footer>
 <script src="waitlist.js"></script>
 </body></html>
