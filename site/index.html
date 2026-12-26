@@ -22,7 +22,7 @@ button{min-height:48px;padding:0 22px;border:0;border-radius:8px;background:var(
 label.kit{display:flex;gap:8px;align-items:center;width:100%;color:var(--mute);font-size:15px;min-height:44px}
 label.kit input{width:20px;height:20px;accent-color:var(--acc)}
 #ok{color:var(--acc);font-weight:600;min-height:1.5em}
-.shot{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule)}
+.shot{margin:0}.shot img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule)}.shot figcaption{color:var(--mute);font-size:14px;margin-top:8px}
 @media (max-width:900px){.hero{gap:20px}.shot{order:-1}.price span{display:block}}
 .feats{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .feat{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:18px}
@@ -37,7 +37,7 @@ footer a{color:var(--mute)}
 <div>
 <h1>The XRP price, on your desk, from the ledger itself.</h1>
 <p class="sub">A tiny desk display that reads the XRP Ledger directly, draws the day's move, and flashes when a payment lands in your wallet.</p>
-<p class="price">$79 <span>assembled, tested and ready to plug in</span></p>
+<p class="price">$79 <span>plus shipping, assembled and tested</span></p>
 <form id="join" novalidate>
 <input type="email" id="email" placeholder="you@example.com" aria-label="Email address" autocomplete="email" required>
 <button type="submit">Join the waitlist</button>
@@ -45,7 +45,7 @@ footer a{color:var(--mute)}
 <div id="ok" role="status"></div>
 </form>
 </div>
-<img class="shot" src="assets/ticker-demo.jpg" width="1223" height="698" alt="The XRP Ticker: a small 3D-printed case with a blue screen showing the XRP price">
+<figure class="shot"><img src="assets/ticker-demo.jpg" width="1223" height="698" alt="The XRP Ticker: a small 3D-printed case with a blue screen showing the XRP price"><figcaption>The case shown is not the one that ships.</figcaption></figure>
 </section>
 <section>
 <h2>What it does</h2>
