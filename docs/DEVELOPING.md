@@ -19,6 +19,7 @@ The project pins its tools in `platformio.ini`: the pioarduino platform 55.03.39
 | `web/index.html` | The settings app. One file, no build step. The build gzips it into the firmware |
 | `scripts/` | Build helpers: version, embed the web app, merge the factory image |
 | `test/test_native/` | Unit tests that run on your computer |
+| `tools/proof/` | Picks the checks for a change. See `CLAUDE.md` |
 | `docs/` | Documentation |
 
 ## Windows

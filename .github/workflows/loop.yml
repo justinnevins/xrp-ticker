@@ -1,0 +1,41 @@
+name: loop merge
+# Merges a roadmap loop pull request when CI passed, the guard passes and ops/AUTONOMY reads "on".
+# workflow_run takes this file, the guard and the switch from main, so a pull request cannot change them.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Guard, switch, merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq "[.[] | select(.state == \"open\" and .draft == false and .base.ref == \"main\" and .head.sha == \"$SHA\")][0].number // empty")
+          if [ -z "$pr" ]; then echo "No open pull request for $SHA." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git fetch -q origin "$SHA"
+          rc=0
+          python3 tools/proof/guard.py "$BRANCH" --base origin/main --head "$SHA" --may-merge > guard.txt || rc=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < guard.txt
+          if [ "$rc" = 3 ]; then exit 0; fi
+          if [ "$rc" != 0 ]; then exit "$rc"; fi
+          # sha: refuse if the branch moved after CI ran.
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/merge" -f merge_method=squash -f sha="$SHA"

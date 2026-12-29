@@ -15,7 +15,55 @@ env:
   PLATFORMIO_VERSION: "6.2.0"
 
 jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.pick.outputs.checks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick the checks
+        id: pick
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # On main and on manual runs, check everything. Elsewhere, only what the change touches.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$HEAD_REF" = "main" ]; then
+            python3 tools/proof/pick.py --all
+          else
+            python3 tools/proof/pick.py --base origin/main
+          fi
+
+  proof:
+    runs-on: ubuntu-latest
+    needs: pick
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Loop guard
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Run the guard as main has it, so a change cannot loosen its own limits.
+          mkdir -p "$RUNNER_TEMP/guard"
+          for f in guard.py proof.py; do
+            git show "origin/main:tools/proof/$f" > "$RUNNER_TEMP/guard/$f" 2>/dev/null || cp "tools/proof/$f" "$RUNNER_TEMP/guard/$f"
+          done
+          python3 "$RUNNER_TEMP/guard/guard.py" "$HEAD_REF" --base origin/main --head "$HEAD_SHA"
+      - name: Proof self-tests
+        if: ${{ !cancelled() && contains(needs.pick.outputs.checks, 'proof') }}
+        run: python3 -m unittest discover -s tools/proof -v
+      - name: Site and installer check
+        if: ${{ !cancelled() && contains(needs.pick.outputs.checks, 'site') }}
+        run: python3 tools/proof/site_check.py
+
   test:
+    needs: pick
+    if: contains(needs.pick.outputs.checks, 'native')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +80,8 @@ jobs:
           if [ -d test/test_native ]; then pio test -e native -v; else echo "no tests yet"; fi
 
   build:
+    needs: pick
+    if: contains(needs.pick.outputs.checks, 'esp32')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +129,8 @@ jobs:
             .pio/build/heltec_v3/firmware.elf
 
   build-t114:
+    needs: pick
+    if: contains(needs.pick.outputs.checks, 't114')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

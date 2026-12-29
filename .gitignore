@@ -23,3 +23,5 @@ dist/
 
 # v2 spec, decisions and prompts stay local (not published)
 docs/v2/
+
+__pycache__/
