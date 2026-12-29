@@ -181,6 +181,43 @@ class Guard(Repo):
         self.assertIn("test file deleted: test/test_native/test_main.cpp", self.found())
         self.assertIn("binary file changed: blob.bin", self.found())
 
+    TESTS = ("static void expect(int x) {\n  TEST_ASSERT_TRUE(x);\n  TEST_ASSERT_TRUE(x < 2);\n}\n"
+             "void test_a() { TEST_ASSERT_TRUE(1); }\n"
+             "void test_b() {\n  if (1) { TEST_ASSERT_EQUAL_STRING(\"}\", \"}\"); }\n}\n"
+             "void test_c() {\n  expect(1);\n  expect(0);\n}\n"
+             "int main() {\n  RUN_TEST(test_a);\n  RUN_TEST(test_b);\n  RUN_TEST(test_c);\n}\n")
+
+    def cut(self, old, new):
+        path = "test/test_native/test_main.cpp"
+        self.write(path, self.TESTS)
+        self.base = self.commit("tests")
+        self.assertIn(old, self.TESTS)
+        self.write(path, self.TESTS.replace(old, new, 1))
+        self.commit("cut")
+        return self.found()
+
+    def test_cut_tests_inside_a_file(self):
+        run = "  RUN_TEST(test_b);\n"
+        body = "if (1) { TEST_ASSERT_EQUAL_STRING(\"}\", \"}\"); }"
+        removed, emptied = ["test removed: test_b"], ["fewer checks in test_b: 1 -> 0"]
+        for old, new, want in (
+            (run, "", removed),
+            (run, "  // RUN_TEST(test_b);\n", removed),
+            (run, "  /*\n" + run + "  */\n", removed),
+            (run, "#if 0\n" + run + "#endif\n", removed),
+            (body, "", emptied),
+            (body, "// TEST_ASSERT_TRUE(1);", emptied),
+            (body, "TEST_IGNORE(); " + body, emptied),
+            ("  expect(0);\n", "", ["fewer checks in test_c: 2 -> 1"]),
+            ("  TEST_ASSERT_TRUE(x < 2);\n", "", ["fewer checks in expect: 2 -> 1"]),
+        ):
+            with self.subTest(new=new):
+                self.assertEqual(self.cut(old, new), want)
+
+    def test_adding_and_editing_tests_is_allowed(self):
+        self.assertEqual(self.cut("TEST_ASSERT_TRUE(1)", "TEST_ASSERT_TRUE(2)"), [])
+        self.assertEqual(self.cut("int main() {\n", "void test_d() { TEST_ASSERT_TRUE(1); }\nint main() {\n  RUN_TEST(test_d);\n"), [])
+
     def test_which_changes_are_loop_changes(self):
         head = self.commit("plain")
         self.assertTrue(guard.is_loop("loop/x", self.base, head, cwd=self.dir))
