@@ -339,12 +339,12 @@ static void drawTicker(const Frame &f, bool wifiUp) {
   if (f.rx) {
     // No bid or ask in the frames: show the sender's range, or how old the price is.
     if (f.rxStale)
-      drawCentered(53, "No update for " + fmtAge(f.rxAgeS));
+      drawCentered(51, "No update for " + fmtAge(f.rxAgeS));
     else if (f.lo > 0 && f.hi > 0) {
       text(0, 53, ArialMT_Plain_10, TEXT_ALIGN_LEFT, "L " + fmtNum(f.lo, f.decimals));
       text(127, 53, ArialMT_Plain_10, TEXT_ALIGN_RIGHT, "H " + fmtNum(f.hi, f.decimals));
     } else
-      drawCentered(53, "Updated " + fmtAge(f.rxAgeS) + " ago");
+      drawCentered(51, "Updated " + fmtAge(f.rxAgeS) + " ago");
     return;
   }
 
