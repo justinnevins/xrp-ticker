@@ -36,7 +36,7 @@ static const char *kDefaults = R"JSON({
 static const char *kViewNames[] = {"ticker", "chart", "portfolio", "network", "logo"};
 static const int kViewCount = sizeof(kViewNames) / sizeof(kViewNames[0]);
 
-static const char *M_TIMEOUT = "Close after must be 0 (wait for PRG) to 3600 seconds";
+static const char *M_TIMEOUT = "Close after must be 0 (wait for the button) to 3600 seconds";
 static const char *M_NODE = "Node must look like ws://host:port/ or wss://host:port/";
 static const char *M_WS_LOCAL = "Unencrypted ws:// is only allowed for nodes on your local network";
 

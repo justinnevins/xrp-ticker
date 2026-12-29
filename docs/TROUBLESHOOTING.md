@@ -76,9 +76,9 @@ The Network view on the screen shows this ticker's address. Before 2.6.0 every t
 ## The screen says "NO WIFI", "Connecting..." or "Waiting for price"
 
 - "NO WIFI": the ticker lost your network. It reconnects with a growing delay. After 5 minutes it starts its setup hotspot.
-- "Connecting...": it is looking for a node. Check your internet connection. Use the Test button on the Node tab.
+- "Connecting...": it is looking for a node. Check your internet connection. Use the Test button on the Connection tab.
 - "Waiting for price": the node is up and the ticker has no quote yet. This clears in seconds.
-- "No offers for pair": the order book and the AMM pool for that pair are empty. Use the Test button on the Pairs tab. Check the currency code and issuer address.
+- "No offers for pair": the order book and the AMM pool for that pair are empty. Use the Test button on the Prices tab. Check the currency code and issuer address.
 
 ## TLS failed on a custom node
 
@@ -86,7 +86,7 @@ The Network view on the screen shows this ticker's address. Before 2.6.0 every t
 
 What to try:
 
-1. Test the node from the Node tab and read the message.
+1. Test the node from the Connection tab and read the message.
 2. If the node is on your own network, use `ws://` with the IP address, for example `ws://192.168.1.10:6006/`. Plain `ws://` is only allowed for local addresses (10.x, 172.16 to 172.31, 192.168.x, `.local` names, or names with no dots).
 3. If you want `wss://` to a local node, turn on "Skip certificate check". The connection is encrypted but the ticker does not check who is on the other end. Only use it on a network you trust.
 4. For a public node, check that its certificate chain is complete and has not expired.
@@ -104,7 +104,7 @@ If your own node's certificate was renewed and the ticker stopped connecting, th
 
 ## The price looks wrong or is missing
 
-- Use Test on the Pairs tab. The result shows bid, ask and AMM prices separately.
+- Use Test on the Prices tab. The result shows bid, ask and AMM prices separately.
 - Set Price source to `book` or `amm` if one of them is thin.
 - Pairs are priced in the quoted currency per 1 XRP. The issuer address must match the issuer of the currency.
 - The Chart view needs time. It collects one sample a minute and shows "Collecting data (1/min)" until it has two.
