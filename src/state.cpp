@@ -149,8 +149,10 @@ String stateJson() {
 
     JsonObject pf = d["portfolio"].to<JsonObject>();
     pf["xrp"] = s.portfolioXrp;
-    if (isfinite(p.mid)) {
-      pf["value"] = s.portfolioXrp * p.mid;
+    bool flipped = !s_receiveOnly && idx < (int)g_cfg.pairs.size() && g_cfg.pairs[idx].flip;
+    double rate = price::quotePerXrp(p.mid, flipped);
+    if (isfinite(rate)) {
+      pf["value"] = s.portfolioXrp * rate;
     } else {
       pf["value"] = nullptr;
     }

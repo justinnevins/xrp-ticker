@@ -421,6 +421,14 @@ void finishPair(int i) {
   price::Mid m = price::computeMid(bid, ask, amm, g_c.priceSource);
   bool havePrice = price::has(bid) || price::has(ask) || price::has(amm);
   if (!havePrice && (r.bad || r.answered == 0)) return;  // nothing trustworthy to publish
+  if (g_c.pairs[i].flip) {
+    // Token priced in XRP: buying and selling swap sides.
+    double was = bid;
+    bid = price::invert(ask);
+    ask = price::invert(was);
+    amm = price::invert(amm);
+    m.mid = price::invert(m.mid);
+  }
 
   bool printNow = false;
   int levelDir = 0;

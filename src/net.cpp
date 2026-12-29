@@ -25,6 +25,9 @@ static const uint32_t kLostToSetupMs = 300000;
 static const uint32_t kInfoEveryMs = 2000;
 static const uint32_t kConnectRetryMs = 2000;
 static const uint32_t kReceiveRetryMs = 60000;  // receive-only: pause between failed joins
+static const uint32_t kNotFoundMs = 8000;       // several saved networks: give up early on an absent one
+static const uint32_t kRoamAfterMs = 60000;     // several saved networks: try the others when lost this long
+static const uint8_t kReasonNoApFound = 201;
 static const uint8_t kReasonAssocLeave = 8;
 
 static const IPAddress kApIp(192, 168, 4, 1);
@@ -52,6 +55,8 @@ static uint32_t s_joinStart = 0;
 static uint32_t s_lastConnTry = 0;
 static int s_failures = 0;
 static uint32_t s_nextSetupRetry = 0;
+static size_t s_cand = 0;       // index of the saved network being tried or in use
+static size_t s_setupTries = 0; // networks tried in this SETUP retry round
 
 // RUN: Wi-Fi loss handling.
 static uint32_t s_lostSince = 0;
@@ -87,6 +92,7 @@ static void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
 
 struct NetCfg {
   String ssid, pass, name, tz;
+  std::vector<std::pair<String, String>> nets;  // every saved network, first one included
 };
 
 static NetCfg loadCfg() {
@@ -94,6 +100,8 @@ static NetCfg loadCfg() {
   StateGuard g;
   c.ssid = g_cfg.wifiSsid.c_str();
   c.pass = g_cfg.wifiPass.c_str();
+  if (c.ssid.length() > 0) c.nets.push_back({c.ssid, c.pass});
+  for (const WifiNet &w : g_cfg.wifiMore) c.nets.push_back({String(w.ssid.c_str()), String(w.pass.c_str())});
   c.name = g_cfg.name.c_str();
   c.tz = g_cfg.tz.c_str();
   return c;
@@ -114,6 +122,17 @@ static void beginJoin(const String &ssid, const String &pass) {
   s_discFlag = false;
   WiFi.begin(ssid.c_str(), pass.length() > 0 ? pass.c_str() : nullptr);
   s_lastConnTry = millis();
+}
+
+static void joinSaved(const NetCfg &c) {
+  if (s_cand >= c.nets.size()) s_cand = 0;
+  beginJoin(c.nets[s_cand].first, c.nets[s_cand].second);
+}
+
+// The join in progress is over: timed out, or (with other networks to try) not in range.
+static bool joinFailed(const NetCfg &c, uint32_t now) {
+  uint32_t waited = now - s_joinStart;
+  return waited >= kJoinTimeoutMs || (c.nets.size() > 1 && waited >= kNotFoundMs && s_lastReason == kReasonNoApFound);
 }
 
 // While a join is in progress, nudge the driver again if the first attempt was refused.
@@ -246,6 +265,7 @@ static void enterSetup(bool manual) {
   s_joining = false;
   s_lastActivity = now;
   s_nextSetupRetry = now + kSetupRetryMs;
+  s_setupTries = 0;
   {
     StateGuard g;
     g_state.setupManual = manual;
@@ -270,23 +290,25 @@ static void loopConnecting(uint32_t now) {
   NetCfg c = loadCfg();
   // A receive-only ticker works without Wi-Fi, so it never opens the hotspot by itself.
   bool rxOnly = stateReceiveOnly();
-  if (c.ssid.length() == 0) {
+  if (c.nets.empty()) {
     if (!rxOnly) enterSetup(false);
     return;
   }
   if (!s_joining) {
-    if (rxOnly && s_failures > 0 && (uint32_t)(now - s_joinStart) < kJoinTimeoutMs + kReceiveRetryMs) return;
-    beginJoin(c.ssid, c.pass);
+    // Receive-only: pause after each full round of the saved networks.
+    if (rxOnly && s_failures > 0 && s_cand == 0 && (uint32_t)(now - s_joinStart) < kJoinTimeoutMs + kReceiveRetryMs) return;
+    joinSaved(c);
     s_joining = true;
     s_joinStart = now;
     return;
   }
   nudgeJoin(now);
-  if ((uint32_t)(now - s_joinStart) >= kJoinTimeoutMs) {
+  if (joinFailed(c, now)) {
     failJoin();
     s_joining = false;
     s_failures++;
-    if (s_failures >= 2 && !rxOnly) enterSetup(false);
+    s_cand = (s_cand + 1) % c.nets.size();
+    if (s_failures >= (int)std::max<size_t>(2, c.nets.size()) && !rxOnly) enterSetup(false);
   }
 }
 
@@ -302,21 +324,26 @@ static void loopSetup(uint32_t now) {
   }
   if (s_joining) {
     nudgeJoin(now);
-    if ((uint32_t)(now - s_joinStart) >= kJoinTimeoutMs) {
+    NetCfg c = loadCfg();
+    if (joinFailed(c, now)) {
       failJoin();
       s_joining = false;
-      s_nextSetupRetry = now + kSetupRetryMs;
+      // Go through every saved network before waiting for the next round.
+      bool more = ++s_setupTries < c.nets.size();
+      if (!c.nets.empty()) s_cand = (s_cand + 1) % c.nets.size();
+      if (!more) s_setupTries = 0;
+      s_nextSetupRetry = now + (more ? kConnectRetryMs : kSetupRetryMs);
     }
     return;
   }
   if ((int32_t)(now - s_nextSetupRetry) >= 0) {
     NetCfg c = loadCfg();
-    if (c.ssid.length() == 0) {
+    if (c.nets.empty()) {
       s_nextSetupRetry = now + kSetupRetryMs;
       return;
     }
     if (WiFi.softAPgetStationNum() == 0) {
-      beginJoin(c.ssid, c.pass);
+      joinSaved(c);
       s_joining = true;
       s_joinStart = now;
     } else {
@@ -337,7 +364,14 @@ static void loopRun(uint32_t now) {
     s_nextReconnect = now + 500;
     s_backoffMs = 1000;
   }
-  if ((int32_t)(now - s_nextReconnect) >= 0) {
+  NetCfg c = loadCfg();
+  if (c.nets.size() > 1 && (uint32_t)(now - s_lostSince) >= kRoamAfterMs) {
+    if ((uint32_t)(now - s_lastConnTry) >= kJoinTimeoutMs) {
+      staStop();
+      s_cand = (s_cand + 1) % c.nets.size();
+      joinSaved(c);
+    }
+  } else if ((int32_t)(now - s_nextReconnect) >= 0) {
     WiFi.reconnect();
     s_nextReconnect = now + s_backoffMs;
     s_backoffMs = std::min<uint32_t>(s_backoffMs * 2, 30000);

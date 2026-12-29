@@ -9,6 +9,7 @@
 
 #define CFG_VERSION 1
 #define CFG_MAX_NODES 3
+#define CFG_MAX_MORE_WIFI 4  // saved networks besides wifi.ssid
 #define CFG_MAX_PAIRS 4
 #define CFG_MAX_WALLETS 10
 #define CFG_SECRET_MASK "********"
@@ -35,11 +36,18 @@ struct NodeCfg {
 struct PairCfg {
   std::string label, currency, issuer, symbol;
   int decimals = 4;
-  double above = 0, below = 0;  // price level alerts in quote units, 0 = off
+  double above = 0, below = 0;  // price level alerts in the shown units, 0 = off
+  bool flip = false;            // show the token priced in XRP
+  std::string quoteSymbol;      // symbol of the token; `symbol` is empty when flipped
+};
+
+struct WifiNet {
+  std::string ssid, pass;
 };
 
 struct Config {
   std::string wifiSsid, wifiPass;
+  std::vector<WifiNet> wifiMore;  // other saved networks, tried after wifiSsid
   std::string name, adminPass;
   std::vector<NodeCfg> nodes;
   std::vector<PairCfg> pairs;
@@ -85,6 +93,9 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs);
 
 // Replaces set secrets with "********" and keeps empty ones as "".
 void cfgMask(JsonDocument &d);
+
+// Patch that makes (ssid, pass) the first network and keeps the previous ones saved.
+void cfgAddNetworkPatch(JsonVariantConst stored, const char *ssid, const char *pass, JsonDocument &patch);
 
 // True when Wi-Fi, device name or nodes differ (these need a reboot).
 bool cfgNeedsReboot(JsonVariantConst before, JsonVariantConst after);

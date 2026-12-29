@@ -126,6 +126,8 @@ struct Frame {
   int shown = 0;
   int pairCount = 0;
   String label, symbol, currencyName;
+  String quoteSymbol;  // symbol of the token, for money values
+  bool flip = false;   // token priced in XRP
   int decimals = 4;
   double bid = NAN, ask = NAN, amm = NAN, mid = NAN, pct = NAN;
   price::Source source = price::Source::None;
@@ -190,6 +192,7 @@ static void collect(Frame &f) {
       const RxPair &r = g_state.rx[idx];
       f.label = r.label.c_str();
       f.symbol = r.symbol.c_str();
+      f.quoteSymbol = f.symbol;
       f.decimals = r.decimals;
       f.hours = r.hours;
       f.hi = r.hi;
@@ -201,6 +204,8 @@ static void collect(Frame &f) {
     const PairCfg &pc = g_cfg.pairs[idx];
     f.label = pc.label.c_str();
     f.symbol = pc.symbol.c_str();
+    f.quoteSymbol = pc.quoteSymbol.c_str();
+    f.flip = pc.flip;
     f.currencyName = currency::displayName(pc.currency).c_str();
     f.decimals = pc.decimals;
   }
@@ -398,9 +403,10 @@ static void drawPortfolio(const Frame &f, bool wifiUp) {
     return;
   }
   drawCentered(14, fmtNum(f.portfolioXrp, 2) + " XRP");
-  String v = price::has(f.mid) ? f.symbol + fmtNum(f.portfolioXrp * f.mid, f.decimals > 2 ? 2 : f.decimals) : String("--");
+  double rate = price::quotePerXrp(f.mid, f.flip);
+  String v = price::has(rate) ? f.quoteSymbol + fmtNum(f.portfolioXrp * rate, f.decimals > 2 ? 2 : f.decimals) : String("--");
   text(64, 26, fitFont(v, 128), TEXT_ALIGN_CENTER, v);
-  if (price::has(f.mid)) drawCentered(53, "@ " + priceStr(f, f.mid));
+  if (price::has(rate)) drawCentered(53, "@ " + f.quoteSymbol + fmtNum(rate, f.decimals));
 }
 
 // Calm view: the X on the left, short price, pair and change on the right.
