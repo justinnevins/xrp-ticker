@@ -66,6 +66,8 @@ A loop change is a branch named `loop/*`, the loop's own branch (`tools/proof/gu
 commit with the line `Loop: roadmap`. Put that line on every commit made for the loop.
 
 - At most 400 changed lines (`.md` and `ops/` do not count), no binary files, no deleted tests.
+  Under `test/`, no test may stop being run by `RUN_TEST` or be renamed, and no test or helper may
+  make fewer checks (`TEST_ASSERT`, `TEST_FAIL` or a helper call), even if the file stays.
 - It may not touch: `.github/`, `ops/`, `tools/proof/`, `tools/lab/`, `CLAUDE.md`, `LICENSE`,
   `.gitignore`, `platformio.ini`, `boards/`, `variants/`, `scripts/`, `src/certs.h`,
   `site/waitlist.js`, `docs/v2/`.
