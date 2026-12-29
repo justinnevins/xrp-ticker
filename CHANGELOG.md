@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
 ### Added
-- Receive-only mode for the Heltec V3 and V4: a second ticker shows the prices and payment alerts another ticker sends over the mesh. It needs no Wi-Fi and never transmits. Set it on the Meshtastic card.
+- Show a price the other way round, for example RLUSD priced in XRP instead of XRP priced in RLUSD.
+- Save up to 5 Wi-Fi networks. The ticker joins whichever it can find.
+- Search a built-in list of 7 tokens instead of typing issuer addresses.
+- Receive-only mode for the Heltec V3 and V4: a second ticker shows the prices and payment alerts another ticker sends over the mesh. It needs no Wi-Fi and never transmits. Set it on the Meshtastic card. Experimental: not yet tried on hardware.
+
+### Changed
+- The settings tabs wrap on a phone, with plainer names: Prices and Connection. Issuer, symbol and decimals are under Advanced.
+- Choosing a different token clears that price's alert levels.
+- The website's waitlist form turns away the simplest bots.
 
 ## 2.8.0
 
