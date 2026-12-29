@@ -22,8 +22,8 @@ canvas{display:block;width:100%;max-width:384px;aspect-ratio:2/1;margin:0 auto v
 .mirror small{display:block;margin-top:var(--space-2);color:var(--muted);font-size:var(--fs-xs)}
 .banner{padding:var(--space-3) var(--space-4);border-radius:var(--radius-sm);margin-bottom:var(--space-3);background:var(--surface-2);border:1px solid var(--warning);font-size:var(--fs-sm)}
 .banner.info{border-color:var(--primary)}
-nav{display:flex;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:var(--space-4)}
-nav a{padding:var(--space-3) var(--space-4);color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-size:var(--fs-sm)}
+nav{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:var(--space-4)}
+nav a{padding:var(--space-2) var(--space-3);color:var(--muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-size:var(--fs-sm)}
 nav a.on{color:var(--text);border-bottom-color:var(--primary)}
 button,input,select{font:inherit;color:var(--text)}
 button{height:40px;padding:0 var(--space-4);border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface-2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
@@ -65,6 +65,7 @@ input:focus,select:focus{outline:2px solid var(--primary);outline-offset:0}
 .toast:empty{display:none}
 .toast.ok{color:var(--success)}.toast.bad{color:var(--danger)}
 .nets button{width:100%;justify-content:space-between;margin-bottom:var(--space-2)}
+.adv{margin-bottom:var(--space-3)}.adv summary{cursor:pointer;margin-bottom:var(--space-2)}
 pre{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-3);overflow:auto;font:var(--fs-xs) var(--mono);max-height:320px}
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-5);max-width:340px;width:90%}
 dialog::backdrop{background:#000a}
@@ -132,14 +133,19 @@ function parseNode(u){
 }
 if(typeof module!=="undefined")module.exports={normCur:normCur,curName:curName,framePixel:framePixel,errTab:errTab,pairResult:pairResult,nodeResult:nodeResult,parseNode:parseNode,errMsg:errMsg};
 if(typeof document!=="undefined")(function(){
+/* Issuers checked against public sources; see the README. Do not add one from memory. */
 var PRESETS=[
-{n:"USD (Bitstamp)",label:"XRP/USD",currency:"USD",issuer:"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B",symbol:"$",decimals:4},
 {n:"RLUSD (Ripple)",label:"XRP/RLUSD",currency:"524C555344000000000000000000000000000000",issuer:"rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De",symbol:"$",decimals:4},
-{n:"SOLO (Sologenic)",label:"XRP/SOLO",currency:"534F4C4F00000000000000000000000000000000",issuer:"rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz",symbol:"",decimals:2}];
+{n:"USD (Bitstamp)",label:"XRP/USD",currency:"USD",issuer:"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B",symbol:"$",decimals:4},
+{n:"USD (GateHub)",label:"XRP/USD GH",currency:"USD",issuer:"rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq",symbol:"$",decimals:4},
+{n:"USDC (Circle)",label:"XRP/USDC",currency:"5553444300000000000000000000000000000000",issuer:"rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE",symbol:"$",decimals:4},
+{n:"EUR (GateHub)",label:"XRP/EUR",currency:"EUR",issuer:"rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq",symbol:"",decimals:4},
+{n:"SOLO (Sologenic)",label:"XRP/SOLO",currency:"534F4C4F00000000000000000000000000000000",issuer:"rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz",symbol:"",decimals:2},
+{n:"CSC (CasinoCoin)",label:"XRP/CSC",currency:"CSC",issuer:"rCSCManTZ8ME9EoLrSHHYKW8PPwWMgkwr",symbol:"",decimals:2}];
 var NODES=["wss://xrplcluster.com:443/","wss://s1.ripple.com:443/","wss://s2.ripple.com:443/"];
 var TZ=[["UTC","UTC0"],["US Eastern","EST5EDT,M3.2.0,M11.1.0"],["US Central","CST6CDT,M3.2.0,M11.1.0"],["US Mountain","MST7MDT,M3.2.0,M11.1.0"],["US Arizona","MST7"],["US Pacific","PST8PDT,M3.2.0,M11.1.0"],["US Alaska","AKST9AKDT,M3.2.0,M11.1.0"],["US Hawaii","HST10"],["UK","GMT0BST,M3.5.0/1,M10.5.0"],["Central Europe","CET-1CEST,M3.5.0,M10.5.0/3"],["Eastern Europe","EET-2EEST,M3.5.0/3,M10.5.0/4"],["India","IST-5:30"],["Singapore","<+08>-8"],["Japan","JST-9"],["Sydney","AEST-10AEDT,M10.1.0,M4.1.0/3"],["Auckland","NZST-12NZDT,M9.5.0,M4.1.0/3"]];
 var VIEWS={ticker:"Ticker",chart:"Chart",portfolio:"Portfolio",network:"Network",logo:"Logo"};
-var TABS=[["pairs","Pairs"],["alerts","Alerts"],["node","Node"],["wallets","Wallets"],["display","Display"],["wifi","Wi-Fi"],["system","System"]];
+var TABS=[["pairs","Prices"],["alerts","Alerts"],["node","Connection"],["wallets","Wallets"],["display","Display"],["wifi","Wi-Fi"],["system","System"]];
 var IC={up:"M6 15l6-6 6 6",down:"M6 9l6 6 6-6",plus:"M12 5v14M5 12h14",scan:"M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",dl:"M12 4v11m-5-5l5 5 5-5M5 20h14"};
 var cfg=null,orig="",errs={},nui=[],vord=[],tzc=false,st=null,fails=0,pass=sessionStorage.getItem("p")||"",askP=null,saving=false,reloadOn=false,tabNow="",wasUp=false;
 var $=function(s){return document.querySelector(s)};
@@ -229,7 +235,7 @@ function head(){
   p.className="pill "+s;p.lastChild.textContent={live:"Live",re:m0&&m0.rx?"Waiting":"Reconnecting",off:"Offline"}[s];
   if(st){
     $("#nm").textContent=st.name;$("#fw").textContent="v"+st.fw;document.title=st.name;
-    $("#info").textContent=(st.pair?st.pair.label+" "+(st.pair.mid==null?"-":st.pair.mid)+" - ":"")+(m0&&m0.rx?"Receive only":st.node&&st.node.connected?"Ledger "+st.node.ledger:"Node offline");
+    $("#info").textContent=(st.pair?st.pair.label+" "+(st.pair.mid==null?"-":st.pair.mid)+" - ":"")+(m0&&m0.rx?"Receive only":st.node&&st.node.connected?"Ledger "+st.node.ledger:"Not connected");
     if(st.mode==="setup"&&!location.hash&&!st.__r){st.__r=1;location.hash="#wifi"}
     $("#dz").hidden=!st.overlay;
   }
@@ -278,19 +284,40 @@ function mv(a,i,d,u){var j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]
 /* tabs */
 function pairsTab(){
   var m=h("div"),ps=cfg.pairs;
-  if(!ps.length)m.append(h("div",{"class":"card"},h("p",{"class":"muted"},"No pairs yet. Pick a preset to start."),
-    h("label",{"class":"f"},"Preset",h("select",{"aria-label":"Preset",onchange:function(){addPair(this.value)}},[h("option",{value:""},"Choose a preset")].concat(PRESETS.map(function(p,i){return h("option",{value:i},p.n)}))))));
+  if(!ps.length)m.append(h("div",{"class":"card"},h("p",{"class":"muted"},"No prices yet. Add one to start.")));
   ps.forEach(function(p,i){m.append(pairCard(p,i))});
-  if(ps.length<4)m.append(h("p",null,B("Add pair","",function(){addPair("")},"plus")));
+  if(ps.length<4)m.append(h("p",null,B("Add price","",addPair,"plus")));
   var g=h("div",{"class":"card"},h("h2",null,"Price and refresh"),
     F("Price source","price_source",h("select",{onchange:function(){cfg.price_source=this.value;ch(this)}},["auto","book","amm"].map(function(v){return h("option",{value:v,selected:cfg.price_source===v},{auto:"Auto",book:"Order book",amm:"AMM pool"}[v])}))),
     h("div",{"class":"g"},F("Rotate pairs every (seconds, 0 = off)","rotate_s",I(cfg,"rotate_s",{type:"number",min:0,max:3600,inputmode:"numeric"},1)),
     F("Refresh every (seconds)","min_refresh_s",I(cfg,"min_refresh_s",{type:"number",min:2,max:60,inputmode:"numeric"},1))));
   m.append(g);return m;
 }
-function addPair(i){
-  var p=i===""?{label:"",currency:"",issuer:"",symbol:"",decimals:4,above:0,below:0}:Object.assign({above:0,below:0},PRESETS[i]);
-  delete p.n;cfg.pairs.push(p);ch();render();
+function addPair(){
+  cfg.pairs.push({label:"",currency:"",issuer:"",symbol:"",decimals:4,above:0,below:0});ch();render();
+}
+/* Picking a different token clears its price levels: they were set for the old one. */
+function pickToken(p,t){
+  if(p.currency!==t.currency||p.issuer!==t.issuer){p.above=0;p.below=0}
+  Object.keys(t).forEach(function(k){if(k!=="n")p[k]=t[k]});
+}
+function findTokens(q){
+  q=String(q).trim().toLowerCase();
+  return PRESETS.filter(function(t){return t.n.toLowerCase().indexOf(q)>=0||t.issuer.toLowerCase()===q});
+}
+function tokenPick(p,pre){
+  var list=h("div",{"class":"nets",hidden:true}),msg=h("small",{"class":"muted",role:"status"});
+  var inp=h("input",{type:"text",autocomplete:"off",spellcheck:"false",placeholder:"Type to search, e.g. solo",value:pre<0?"":PRESETS[pre].n});
+  function show(q){
+    list.textContent="";list.hidden=false;
+    var hit=findTokens(q);
+    hit.forEach(function(t){list.append(B(t.n,"",function(){pickToken(p,t);errs={};ch();render()}))});
+    msg.textContent=hit.length?"":"Not in the list. Enter it under Advanced.";
+  }
+  inp.addEventListener("focus",function(){inp.select();show("")});
+  inp.addEventListener("input",function(){show(inp.value)});
+  inp.addEventListener("keydown",function(e){if(e.key==="Escape"){list.hidden=true;msg.textContent=""}});
+  return h("div",{"class":"f"},h("label",null,h("span",null,"Token"),inp),list,msg);
 }
 function pairCard(p,i){
   var pre=PRESETS.findIndex(function(x){return x.currency===p.currency&&x.issuer===p.issuer});
@@ -313,11 +340,12 @@ function pairCard(p,i){
     test.disabled=false;
   });
   return h("div",{"class":"card"},
-    F("Preset",pp+"preset",h("select",{onchange:function(){if(this.value!==""){Object.assign(cfg.pairs[i],PRESETS[this.value]);delete cfg.pairs[i].n;ch();render()}}},[h("option",{value:""},"Custom")].concat(PRESETS.map(function(x,j){return h("option",{value:j,selected:j===pre},x.n)})))),
+    tokenPick(p,pre),
     h("div",{"class":"g"},F("Label",pp+"label",I(p,"label",{maxlength:12})),
       h("div",{"class":"f"},h("label",null,h("span",null,"Currency"),cin),hx,h("div",{"class":"err","data-p":pp+"currency",role:"alert"},errs[pp+"currency"]||""))),
-    F("Issuer",pp+"issuer",I(p,"issuer",{spellcheck:"false"})),
-    h("div",{"class":"g"},F("Symbol",pp+"symbol",I(p,"symbol",{maxlength:4})),F("Decimals",pp+"decimals",I(p,"decimals",{type:"number",min:0,max:8,inputmode:"numeric"},1))),
+    h("details",{"class":"adv",open:pre<0||!!(errs[pp+"issuer"]||errs[pp+"symbol"]||errs[pp+"decimals"])},h("summary",{"class":"muted"},"Advanced: issuer address, symbol, decimals"),
+      F("Token issuer address",pp+"issuer",I(p,"issuer",{spellcheck:"false"})),
+      h("div",{"class":"g"},F("Symbol",pp+"symbol",I(p,"symbol",{maxlength:4})),F("Decimals",pp+"decimals",I(p,"decimals",{type:"number",min:0,max:8,inputmode:"numeric"},1)))),
     h("div",{"class":"acts"},test,B("Remove","d",function(){cfg.pairs.splice(i,1);ch();render()})),res);
 }
 function nodesTab(){
@@ -367,17 +395,17 @@ function walletsTab(){
   if(cfg.wallets.length<10)m.append(B("Add wallet","",function(){cfg.wallets.push("");ch();render()},"plus"));
   return m;
 }
-var CLOSE=[[0,"When I press PRG"],[10,"After 10 seconds"],[30,"After 30 seconds"],[60,"After 1 minute"],[300,"After 5 minutes"],[900,"After 15 minutes"]];
+var CLOSE=[[0,"When I press the button"],[10,"After 10 seconds"],[30,"After 30 seconds"],[60,"After 1 minute"],[300,"After 5 minutes"],[900,"After 15 minutes"]];
 function closeSel(o,path){
   var opts=CLOSE.slice();if(!opts.some(function(c){return c[0]===o.timeout_s}))opts.push([o.timeout_s,"After "+o.timeout_s+" seconds"]);
-  return F("Close the alert",path,h("select",{onchange:function(){o.timeout_s=+this.value;ch(this)}},opts.map(function(c){return h("option",{value:c[0],selected:c[0]===o.timeout_s},c[0]?c[1]+" (or PRG)":c[1])})));
+  return F("Close the alert",path,h("select",{onchange:function(){o.timeout_s=+this.value;ch(this)}},opts.map(function(c){return h("option",{value:c[0],selected:c[0]===o.timeout_s},c[0]?c[1]+" (or press the button)":c[1])})));
 }
 function alertsTab(){
   var m=h("div"),pa=cfg.payments,al=cfg.alerts;
   function tb(what,lab){
     var r=h("span",{"class":"muted",role:"status"}),b=B(lab,"",async function(){
       if(dirty()){r.textContent="Save changes first, then test.";return}
-      r.textContent="";await act(what);r.textContent="Shown on the ticker. Press PRG or Close alert to clear it.";
+      r.textContent="";await act(what);r.textContent="Shown on the ticker. Press the button or Close alert to clear it.";
     });return h("div",{"class":"acts"},b,r);
   }
   m.append(h("div",{"class":"card"},h("h2",null,"Payment received"),
@@ -390,7 +418,7 @@ function alertsTab(){
   var rx=ms.role==="receive",ago=mst&&mst.ago_s>=0?", last "+Math.round(mst.ago_s/60)+" min ago":"";
   var mstat=!ms.url?"Off":!mst?"":!mst.ok?(mst.msg||"Starting..."):(mst.freq?mst.freq.toFixed(3)+" MHz, ":"")+(mst.rx?mst.heard+" received":mst.sent+" sent")+ago;
   m.append(h("div",{"class":"card"},h("h2",null,"Meshtastic channel"),
-    h("p",{"class":"muted"},rx?"Shows the prices and payment alerts that another XRP Ticker sends to this channel. No Wi-Fi needed, and this ticker never transmits. Pairs come from the sending ticker. Price level and big move alerts are off. To change settings without Wi-Fi, hold PRG for 8 seconds.":"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
+    h("p",{"class":"muted"},rx?"Shows the prices and payment alerts that another XRP Ticker sends to this channel. No Wi-Fi needed, and this ticker never transmits. Pairs come from the sending ticker. Price level and big move alerts are off. To change settings without Wi-Fi, hold the button for 8 seconds.":"Sends the price, and payments if you like, to a private Meshtastic channel over the built-in LoRa radio. Any Meshtastic node with the channel shows the messages."),
     F("This ticker","mesh.role",h("select",{"aria-label":"This ticker",onchange:function(){ms.role=this.value;ch(this);render()}},[["send","Sends prices to the channel"],["receive","Receives only (no Wi-Fi needed)"]].map(function(x){return h("option",{value:x[0],selected:ms.role===x[0]},x[1])})),rx?"The sending ticker needs \"Feed display nodes\" turned on. Saving restarts this ticker.":null),
     F("Channel link (empty = off)","mesh.url",I(ms,"url",{spellcheck:"false",placeholder:"https://meshtastic.org/e/#..."}),"In the Meshtastic app, share only this one private channel and paste the link. It holds the channel key, so keep it private."),
     rx?null:[h("div",{"class":"g"},F("Send the price every (minutes)","mesh.every_min",I(ms,"every_min",{type:"number",min:5,max:1440},1),"5 minutes or more keeps the shared airwaves clear."),

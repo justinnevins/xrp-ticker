@@ -362,8 +362,8 @@ void test_old_config_gains_new_keys() {
 void test_alert_rules() {
   expectError("{\"payments\":{\"address\":\"rBAD\"}}", "payments.address", "Address is not a valid XRPL address");
   expectError("{\"payments\":{\"min_xrp\":-1}}", "payments.min_xrp", "Minimum must be 0 or more XRP");
-  expectError("{\"payments\":{\"timeout_s\":3601}}", "payments.timeout_s", "Close after must be 0 (wait for PRG) to 3600 seconds");
-  expectError("{\"alerts\":{\"timeout_s\":-1}}", "alerts.timeout_s", "Close after must be 0 (wait for PRG) to 3600 seconds");
+  expectError("{\"payments\":{\"timeout_s\":3601}}", "payments.timeout_s", "Close after must be 0 (wait for the button) to 3600 seconds");
+  expectError("{\"alerts\":{\"timeout_s\":-1}}", "alerts.timeout_s", "Close after must be 0 (wait for the button) to 3600 seconds");
   expectError("{\"pairs\":[{\"label\":\"A\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"above\":-2}]}",
               "pairs[0].above", "Level must be 0 (off) or a positive price");
   expectError("{\"pairs\":[{\"label\":\"A\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"above\":2,\"below\":3}]}",

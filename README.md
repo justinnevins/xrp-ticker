@@ -40,15 +40,17 @@ The settings app has seven tabs:
 
 | Tab | What you set |
 |---|---|
-| Pairs | Up to 4 pairs, price source, rotation, refresh rate |
+| Prices | Up to 4 prices, price source, rotation, refresh rate |
 | Alerts | Payment received address, price levels per pair, big move alerts, how alerts close, Meshtastic channel |
-| Node | Up to 3 XRPL nodes, in failover order. Public or your own |
+| Connection | Up to 3 XRPL nodes, in failover order. Public or your own |
 | Wallets | Up to 10 r-addresses to add up in the portfolio view |
 | Display | Brightness, flip, pixel shift, sparkline, views and their order (including the Logo view), night mode, time zone |
 | Wi-Fi | Network, device name, optional admin password |
 | System | Backup, restore, firmware update, crash report, reboot, factory reset |
 
-Use the Test button next to a pair or node to check it before you save.
+Use the Test button next to a price or node to check it before you save.
+
+On the Prices tab, type in the Token box to pick a token. The built-in list works offline: RLUSD ([Ripple docs](https://docs.ripple.com/products/stablecoin/developer-resources/rlusd-on-the-xrpl)), USDC ([Circle docs](https://developers.circle.com/stablecoins/usdc-contract-addresses)), USD from Bitstamp, USD and EUR from GateHub ([xrpl.fi](https://xrpl.fi/asset/usd-gh)), SOLO ([Sologenic guide](https://github.com/sologenic/integration-guide)) and CSC ([XRPScan names](https://api.xrpscan.com/api/v1/names/well-known)). For any other token, open Advanced and enter the currency and issuer address.
 
 ## Using the ticker
 
