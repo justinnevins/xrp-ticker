@@ -65,6 +65,7 @@ static String pairsIdentity(const JsonDocument &d) {
     s += (const char *)(p["currency"] | "");
     s += "/";
     s += (const char *)(p["issuer"] | "");
+    if (p["flip"] | false) s += "/flip";
     s += ";";
   }
   return s;

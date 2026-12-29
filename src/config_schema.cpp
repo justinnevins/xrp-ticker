@@ -8,7 +8,7 @@
 
 static const char *kDefaults = R"JSON({
   "v": 1,
-  "wifi": { "ssid": "", "pass": "" },
+  "wifi": { "ssid": "", "pass": "", "more": [] },
   "device": { "name": "xrp-ticker", "admin_pass": "" },
   "nodes": [
     { "url": "wss://xrplcluster.com:443/", "insecure": false },
@@ -17,7 +17,7 @@ static const char *kDefaults = R"JSON({
   "pairs": [
     { "label": "XRP/USD", "currency": "USD",
       "issuer": "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B", "symbol": "$", "decimals": 4,
-      "above": 0, "below": 0 }
+      "above": 0, "below": 0, "flip": false }
   ],
   "price_source": "auto",
   "rotate_s": 0,
@@ -66,12 +66,17 @@ static void sanitizeArray(const char *key, JsonVariantConst src, JsonVariant dst
       if (item["insecure"].isNull()) o["insecure"] = false;
     } else if (strcmp(key, "pairs") == 0 && item.is<JsonObjectConst>()) {
       JsonObject o = out.add<JsonObject>();
-      for (const char *k : {"label", "currency", "issuer", "symbol", "decimals", "above", "below"})
+      for (const char *k : {"label", "currency", "issuer", "symbol", "decimals", "above", "below", "flip"})
         if (!item[k].isNull()) o[k] = item[k];
       if (o["symbol"].isNull()) o["symbol"] = "";
       if (o["decimals"].isNull()) o["decimals"] = 4;
       if (o["above"].isNull()) o["above"] = 0;
       if (o["below"].isNull()) o["below"] = 0;
+      if (o["flip"].isNull()) o["flip"] = false;
+    } else if (strcmp(key, "more") == 0 && item.is<JsonObjectConst>()) {
+      JsonObject o = out.add<JsonObject>();
+      o["ssid"] = item["ssid"] | "";
+      o["pass"] = item["pass"] | "";
     } else {
       out.add(item);
     }
@@ -95,6 +100,8 @@ static void mergeInto(JsonVariant dst, JsonVariantConst src, JsonVariantConst sc
       }
     } else if (sch.is<JsonArrayConst>()) {
       sanitizeArray(key, in, dst[key]);
+    } else if (path == "wifi.pass" && in.is<const char *>() && strcmp(in.as<const char *>(), CFG_SECRET_MASK) == 0) {
+      dst[key] = in;  // resolved by network name once the whole config is merged
     } else if (isSecretPath(path) && in.is<const char *>() && strcmp(in.as<const char *>(), CFG_SECRET_MASK) == 0) {
       JsonVariantConst st = stored[key];
       const char *old = st.is<const char *>() ? st.as<const char *>() : "";
@@ -103,6 +110,70 @@ static void mergeInto(JsonVariant dst, JsonVariantConst src, JsonVariantConst sc
       dst[key] = in;
     }
   }
+}
+
+// The saved password for a network name, or nullptr.
+static const char *storedPass(JsonVariantConst wifi, const char *ssid) {
+  if (!*ssid) return nullptr;
+  if (strcmp(wifi["ssid"] | "", ssid) == 0) return wifi["pass"] | "";
+  for (JsonVariantConst n : wifi["more"].as<JsonArrayConst>())
+    if (strcmp(n["ssid"] | "", ssid) == 0) return n["pass"] | "";
+  return nullptr;
+}
+
+static bool isMask(JsonVariantConst v) { return v.is<const char *>() && strcmp(v.as<const char *>(), CFG_SECRET_MASK) == 0; }
+
+// Turns masked passwords back into saved ones (by network name, because the list can be
+// reordered), drops blank and repeated entries, and fills an empty first network.
+static void tidyWifi(JsonDocument &work, JsonVariantConst stored) {
+  JsonVariantConst old = stored["wifi"];
+  JsonVariant wifi = work["wifi"];
+  if (isMask(wifi["pass"])) {
+    const char *p = storedPass(old, wifi["ssid"] | "");
+    // An unknown name keeps the first network's password, as before.
+    if (!p) p = old["pass"] | "";
+    wifi["pass"] = isMask(old["pass"]) && strcmp(p, CFG_SECRET_MASK) == 0 ? "" : p;
+  }
+  if (!wifi["more"].is<JsonArray>()) return;  // wrong type; validation reports it
+  JsonDocument kept;
+  JsonArray out = kept.to<JsonArray>();
+  for (JsonVariant n : wifi["more"].as<JsonArray>()) {
+    if (!n.is<JsonObject>()) {
+      out.add(n);
+      continue;
+    }
+    const char *ssid = n["ssid"] | "";
+    bool repeat = !*ssid || strcmp(wifi["ssid"] | "", ssid) == 0;
+    for (JsonVariantConst k : out) repeat = repeat || strcmp(k["ssid"] | "", ssid) == 0;
+    if (repeat) continue;
+    if (isMask(n["pass"])) {
+      const char *p = storedPass(old, ssid);
+      n["pass"] = p ? p : "";
+    }
+    out.add(n);
+  }
+  if (!*(wifi["ssid"] | "") && out.size() > 0) {
+    wifi["ssid"] = out[0]["ssid"];
+    wifi["pass"] = out[0]["pass"];
+    out.remove(0);
+  }
+  wifi["more"] = out;
+}
+
+void cfgAddNetworkPatch(JsonVariantConst stored, const char *ssid, const char *pass, JsonDocument &patch) {
+  patch.clear();
+  JsonObject wifi = patch["wifi"].to<JsonObject>();
+  wifi["ssid"] = ssid;
+  wifi["pass"] = pass;
+  JsonArray more = wifi["more"].to<JsonArray>();
+  auto keep = [&](const char *s, const char *p) {
+    if (!*s || strcmp(s, ssid) == 0 || more.size() >= CFG_MAX_MORE_WIFI) return;
+    JsonObject o = more.add<JsonObject>();
+    o["ssid"] = s;
+    o["pass"] = p;
+  };
+  keep(stored["wifi"]["ssid"] | "", stored["wifi"]["pass"] | "");
+  for (JsonVariantConst n : stored["wifi"]["more"].as<JsonArrayConst>()) keep(n["ssid"] | "", n["pass"] | "");
 }
 
 bool cfgMerge(JsonVariantConst stored, JsonVariantConst incoming, JsonDocument &out, std::vector<CfgError> &errs) {
@@ -117,6 +188,7 @@ bool cfgMerge(JsonVariantConst stored, JsonVariantConst incoming, JsonDocument &
   cfgDefaults(work);
   if (stored.is<JsonObjectConst>()) mergeInto(work.as<JsonVariant>(), stored, schema.as<JsonVariantConst>(), JsonVariantConst(), "");
   mergeInto(work.as<JsonVariant>(), incoming, schema.as<JsonVariantConst>(), stored, "");
+  tidyWifi(work, stored);
   if (!cfgValidate(work, errs)) return false;
   out.set(work);
   return true;
@@ -272,6 +344,20 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
     if (!p.is<const char *>() || !(strlen(p.as<const char *>()) == 0 || strLenIn(p, 8, 63)))
       err("wifi.pass", "Wi-Fi password must be 8 to 63 characters");
   }
+  {
+    JsonVariantConst more = d["wifi"]["more"];
+    if (!more.is<JsonArrayConst>() || more.size() > CFG_MAX_MORE_WIFI) {
+      err("wifi.more", "Save up to 5 networks");
+    } else {
+      for (JsonVariantConst n : more.as<JsonArrayConst>()) {
+        JsonVariantConst p = n["pass"];
+        if (!strLenIn(n["ssid"], 1, 32) || !p.is<const char *>() || !(strlen(p.as<const char *>()) == 0 || strLenIn(p, 8, 63))) {
+          err("wifi.more", "Each network needs a name, and a password of 8 to 63 characters or none");
+          break;
+        }
+      }
+    }
+  }
   if (!isDeviceName(d["device"]["name"])) err("device.name", "Use 1-24 lowercase letters, digits or dashes");
   if (!strLenIn(d["device"]["admin_pass"], 0, 64)) err("device.admin_pass", "Password is too long");
 
@@ -314,6 +400,7 @@ bool cfgValidate(JsonDocument &d, std::vector<CfgError> &errs) {
       if (!strLenIn(pr["symbol"], 0, 4, true)) err(p + ".symbol", "Symbol must be 4 characters or fewer");
       if (!isIntIn(pr["decimals"], 0, 8)) err(p + ".decimals", "Decimals must be 0-8");
       bool aOk = isLevel(pr["above"]), bOk = isLevel(pr["below"]);
+      if (!pr["flip"].is<bool>()) err(p + ".flip", "Must be on or off");
       if (!aOk) err(p + ".above", M_LEVEL);
       if (!bOk) err(p + ".below", M_LEVEL);
       if (aOk && bOk) {
@@ -426,6 +513,7 @@ void cfgMask(JsonDocument &d) {
     const char *s = v.is<const char *>() ? v.as<const char *>() : "";
     v.set(*s ? CFG_SECRET_MASK : "");
   }
+  for (JsonVariant n : d["wifi"]["more"].as<JsonArray>()) n["pass"] = *(n["pass"] | "") ? CFG_SECRET_MASK : "";
 }
 
 bool cfgNeedsReboot(JsonVariantConst a, JsonVariantConst b) {
@@ -457,6 +545,8 @@ std::string cfgEffectiveName(const std::string &saved, const std::string &suffix
 void cfgToStruct(JsonVariantConst d, Config &c) {
   c.wifiSsid = d["wifi"]["ssid"] | "";
   c.wifiPass = d["wifi"]["pass"] | "";
+  c.wifiMore.clear();
+  for (JsonVariantConst n : d["wifi"]["more"].as<JsonArrayConst>()) c.wifiMore.push_back({n["ssid"] | "", n["pass"] | ""});
   c.name = cfgEffectiveName(d["device"]["name"] | kDefaultDeviceName, s_nameSuffix);
   c.adminPass = d["device"]["admin_pass"] | "";
   c.nodes.clear();
@@ -467,7 +557,9 @@ void cfgToStruct(JsonVariantConst d, Config &c) {
     pc.label = p["label"] | "";
     pc.currency = p["currency"] | "";
     pc.issuer = p["issuer"] | "";
-    pc.symbol = p["symbol"] | "";
+    pc.flip = p["flip"] | false;
+    pc.quoteSymbol = p["symbol"] | "";
+    pc.symbol = pc.flip ? "" : pc.quoteSymbol;
     pc.decimals = p["decimals"] | 4;
     pc.above = p["above"] | 0.0;
     pc.below = p["below"] | 0.0;

@@ -56,11 +56,11 @@ void showPayment(const payment::Pay &p, bool test) {
       // Value in the first pair's quote currency, when it has a price.
       if (!g_cfg.pairs.empty() && g_state.pairCount > 0 && price::has(g_state.pairs[0].mid)) {
         const PairCfg &pc = g_cfg.pairs[0];
-        double v = p.value * g_state.pairs[0].mid;
-        if (pc.symbol.empty())
+        double v = p.value * price::quotePerXrp(g_state.pairs[0].mid, pc.flip);
+        if (pc.quoteSymbol.empty())
           sub = "= " + money("", v, 2) + " " + currency::displayName(pc.currency).c_str();
         else
-          sub = "= " + money(pc.symbol, v, 2);
+          sub = "= " + money(pc.quoteSymbol, v, 2);
       }
     } else {
       // Tokens only from a configured pair: anyone can send worthless look-alike tokens.

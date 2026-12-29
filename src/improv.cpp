@@ -179,8 +179,10 @@ void finishProvisioning(bool ok) {
   bool saved = false;
   if (ok) {
     JsonDocument doc;
-    doc["wifi"]["ssid"] = ssid;
-    doc["wifi"]["pass"] = pass;
+    {
+      StateGuard g;
+      cfgAddNetworkPatch(g_cfgDoc.as<JsonVariantConst>(), ssid.c_str(), pass.c_str(), doc);
+    }
     ApplyResult r = configApply(doc.as<JsonVariantConst>());
     saved = r.ok;
   }

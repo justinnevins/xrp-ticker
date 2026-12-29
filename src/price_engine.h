@@ -18,6 +18,10 @@ double ammSpot(double amount2Value, double amountDrops);
 // NaN when not finite or <= 0.
 double clean(double v);
 inline bool has(double v) { return v == v; }  // not NaN
+// 1/v, NaN when there is no price.
+double invert(double v);
+// Token units per 1 XRP from a shown price, whichever way round the pair is shown.
+inline double quotePerXrp(double shown, bool flip) { return flip ? invert(shown) : shown; }
 
 enum class Source { None, Book, Amm };
 const char *sourceName(Source s);

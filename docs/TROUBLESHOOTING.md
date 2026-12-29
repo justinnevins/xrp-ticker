@@ -48,7 +48,7 @@ When the ticker has no Wi-Fi, or cannot join, its screen shows `SETUP`, a networ
 
 1. On your phone, pick `XRPT-...` in your Wi-Fi list and type the PIN as the password.
 2. Your phone should open the setup page by itself. If not, open http://192.168.4.1/ in a browser.
-3. Pick your Wi-Fi on the Wi-Fi tab and save.
+3. On the Wi-Fi tab, add your network (Add network if others are saved) and save.
 
 Tips:
 

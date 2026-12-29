@@ -65,6 +65,8 @@ input:focus,select:focus{outline:2px solid var(--primary);outline-offset:0}
 .toast:empty{display:none}
 .toast.ok{color:var(--success)}.toast.bad{color:var(--danger)}
 .nets button{width:100%;justify-content:space-between;margin-bottom:var(--space-2)}
+.net{align-items:center}.net span{flex:1;min-width:0;word-break:break-all}
+.add{border-top:1px solid var(--border);padding-top:var(--space-3);margin-top:var(--space-3)}
 .adv{margin-bottom:var(--space-3)}.adv summary{cursor:pointer;margin-bottom:var(--space-2)}
 pre{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-3);overflow:auto;font:var(--fs-xs) var(--mono);max-height:320px}
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-5);max-width:340px;width:90%}
@@ -110,9 +112,10 @@ function curName(c){
 function framePixel(d,x,y){return d[(y>>3)*128+x]>>(y&7)&1}
 function errMsg(j){return j&&(j.msg||(j.errors&&j.errors[0]&&j.errors[0].msg))||""}
 function fmtNum(v,d){return v==null?"-":Number(v).toFixed(d)}
-function pairResult(r,d){
+function pairResult(r,d,flip){
   if(!r.ok)return r.msg||"Test failed";
-  return "Bid "+fmtNum(r.bid,d)+" - Ask "+fmtNum(r.ask,d)+" - AMM "+fmtNum(r.amm,d);
+  var inv=function(v){return v>0?1/v:null};
+  return "Bid "+fmtNum(flip?inv(r.ask):r.bid,d)+" - Ask "+fmtNum(flip?inv(r.bid):r.ask,d)+" - AMM "+fmtNum(flip?inv(r.amm):r.amm,d);
 }
 function nodeResult(r){
   if(!r.ok)return r.msg||"Test failed";
@@ -294,12 +297,21 @@ function pairsTab(){
   m.append(g);return m;
 }
 function addPair(){
-  cfg.pairs.push({label:"",currency:"",issuer:"",symbol:"",decimals:4,above:0,below:0});ch();render();
+  cfg.pairs.push({label:"",currency:"",issuer:"",symbol:"",decimals:4,above:0,below:0,flip:false});ch();render();
 }
 /* Picking a different token clears its price levels: they were set for the old one. */
 function pickToken(p,t){
   if(p.currency!==t.currency||p.issuer!==t.issuer){p.above=0;p.below=0}
   Object.keys(t).forEach(function(k){if(k!=="n")p[k]=t[k]});
+  p.flip=false;
+}
+/* Flipping turns the price upside down, so the label follows and old levels no longer apply. */
+function setFlip(p,on){
+  if(!!p.flip===on)return;
+  p.flip=on;p.above=0;p.below=0;
+  var l=String(p.label).split("/");if(l.length===2)p.label=l[1]+"/"+l[0];
+  var t=PRESETS.find(function(x){return x.currency===p.currency&&x.issuer===p.issuer}),min=t&&t.symbol?4:6;
+  if(on){if(p.decimals<min)p.decimals=min}else if(t)p.decimals=t.decimals;
 }
 function findTokens(q){
   q=String(q).trim().toLowerCase();
@@ -335,12 +347,15 @@ function pairCard(p,i){
     res.className="res";var n=normCur(p.currency);
     if(!n||!p.issuer){res.className="res bad";res.textContent=n?"Enter an issuer first":"Check the currency first";return}
     res.textContent="Checking order book...";test.disabled=true;
-    try{var r=await job("/api/test-pair",{currency:n,issuer:p.issuer});res.className="res "+(r.ok?"ok":"bad");res.textContent=pairResult(r,p.decimals>=0&&p.decimals<=8?p.decimals:4)}
+    try{var r=await job("/api/test-pair",{currency:n,issuer:p.issuer});res.className="res "+(r.ok?"ok":"bad");res.textContent=pairResult(r,p.decimals>=0&&p.decimals<=8?p.decimals:4,p.flip)}
     catch(e){res.className="res bad";res.textContent=e.message}
     test.disabled=false;
   });
   return h("div",{"class":"card"},
     tokenPick(p,pre),
+    F("Show as",pp+"flip",h("select",{onchange:function(){setFlip(p,this.value==="1");ch();render()}},
+      h("option",{value:"0",selected:!p.flip},"XRP priced in "+(nm||"the token")),
+      h("option",{value:"1",selected:!!p.flip},(nm||"The token")+" priced in XRP"))),
     h("div",{"class":"g"},F("Label",pp+"label",I(p,"label",{maxlength:12})),
       h("div",{"class":"f"},h("label",null,h("span",null,"Currency"),cin),hx,h("div",{"class":"err","data-p":pp+"currency",role:"alert"},errs[pp+"currency"]||""))),
     h("details",{"class":"adv",open:pre<0||!!(errs[pp+"issuer"]||errs[pp+"symbol"]||errs[pp+"decimals"])},h("summary",{"class":"muted"},"Advanced: issuer address, symbol, decimals"),
@@ -470,19 +485,47 @@ function displayTab(){
     F("Night brightness","display.night.brightness",I(n,"brightness",{type:"number",min:1,max:255},1)))));
   return m;
 }
-function wifiTab(){
-  var m=h("div"),list=h("div",{"class":"nets"}),msg=h("p",{"class":"muted",role:"status"}),ss=I(cfg.wifi,"ssid",{maxlength:32,autocomplete:"off"});
+var adding=false,MAX_NETS=5;
+/* The first network lives in wifi.ssid/pass, the others in wifi.more. */
+function savedNets(w){return (w.ssid?[{ssid:w.ssid,pass:w.pass}]:[]).concat(w.more||[])}
+function setNets(w,l){var f=l[0]||{ssid:"",pass:""};w.ssid=f.ssid;w.pass=f.pass;w.more=l.slice(1)}
+function addNet(w,ssid,pass){
+  var l=savedNets(w),old=l.find(function(n){return n.ssid===ssid});
+  if(old)old.pass=pass;else if(l.length<MAX_NETS)l.push({ssid:ssid,pass:pass});else return false;
+  setNets(w,l);return true;
+}
+function addForm(first){
+  var list=h("div",{"class":"nets"}),msg=h("p",{"class":"muted",role:"status"}),err=h("div",{"class":"err",role:"alert"});
+  var ss=h("input",{type:"text",maxlength:32,autocomplete:"off",autocapitalize:"none",spellcheck:"false"}),pw=h("input",{type:"password",maxlength:63,autocomplete:"new-password"});
   var sc=B("Scan","",async function(){
     list.textContent="";msg.textContent="Looking for networks...";sc.disabled=true;
     try{
       var r=await job("/api/scan",{}),n=r.networks||[];msg.textContent=n.length?"":"No networks found. Move closer and scan again.";
-      n.forEach(function(x){list.append(B(x.ssid+(x.secure?" (secured)":"")+"  "+x.rssi+" dBm","",function(){cfg.wifi.ssid=x.ssid;ss.value=x.ssid;ch(ss)}))});
+      n.forEach(function(x){list.append(B(x.ssid+(x.secure?" (secured)":"")+"  "+x.rssi+" dBm","",function(){ss.value=x.ssid;list.textContent="";pw.focus()}))});
     }catch(e){msg.textContent=e.message}
     sc.disabled=false;
   },"scan");
-  m.append(h("div",{"class":"card"},h("h2",null,"Wi-Fi network"),h("p",null,sc),msg,list,
-    F("Network name (SSID)","wifi.ssid",ss),
-    F("Password","wifi.pass",I(cfg.wifi,"pass",{type:"password",autocomplete:"new-password"}),"Leave as is to keep the saved password.")));
+  var ok=B(first?"Connect":"Add","p",function(){
+    var name=ss.value;
+    if(!name){err.textContent="Enter or pick a network name";return}
+    if(pw.value&&pw.value.length<8){err.textContent="Wi-Fi password must be 8 to 63 characters";return}
+    if(!addNet(cfg.wifi,name,pw.value)){err.textContent="Forget a network first. The ticker saves "+MAX_NETS+".";return}
+    adding=false;ch();render();if(first)save();
+  });
+  return h("div",{"class":"add"},h("h2",null,"Add a network"),h("p",null,sc),msg,list,
+    F("Network name","wifi.ssid",ss),F("Password","wifi.pass",pw,"Leave empty for an open network."),err,
+    h("div",{"class":"acts"},ok,first?null:B("Cancel","",function(){adding=false;render()})));
+}
+function wifiTab(){
+  var m=h("div"),w=cfg.wifi,l=savedNets(w),card=h("div",{"class":"card"},h("h2",null,"Saved networks"),
+    h("p",{"class":"muted"},"The ticker joins whichever of these it can find, so you can move it between places."));
+  l.forEach(function(n,k){
+    card.append(h("div",{"class":"row net"},h("span",null,n.ssid),B("Forget","d",function(){l.splice(k,1);setNets(w,l);ch();render()},null,"Forget "+n.ssid)));
+  });
+  card.append(h("div",{"class":"err","data-p":"wifi.more",role:"alert"},errs["wifi.more"]||""));
+  if(!l.length||adding)card.append(addForm(!l.length));
+  else if(l.length<MAX_NETS)card.append(B("Add network","",function(){adding=true;render()},"plus"));
+  m.append(card);
   m.append(h("div",{"class":"card"},h("h2",null,"Device"),
     F("Device name","device.name",I(cfg.device,"name",{maxlength:24,autocapitalize:"none",spellcheck:"false"}),"The ticker will be reachable at http://<name>.local. Left as xrp-ticker, it uses "+((st&&st.default_name)||"xrp-ticker-XXXX")+" so each ticker on your network gets its own address."),
     F("Admin password","device.admin_pass",I(cfg.device,"admin_pass",{type:"password",autocomplete:"new-password"}),"Optional. Asked before any change.")));
@@ -562,7 +605,7 @@ function render(){
   mn.append(TABF[tabNow]());
   $("#save").hidden=!dirty();
 }
-window.addEventListener("hashchange",function(){if(!Object.keys(errs).length)toast("");render()});
+window.addEventListener("hashchange",function(){adding=false;if(!Object.keys(errs).length)toast("");render()});
 $("#dlg").addEventListener("cancel",function(e){e.preventDefault()});
 
 /* save */

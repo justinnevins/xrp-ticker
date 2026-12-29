@@ -609,6 +609,70 @@ void test_cfg_mesh() {
   TEST_ASSERT_EQUAL(2, (int)errs.size());
 }
 
+void test_cfg_saved_networks() {
+  JsonDocument stored, out;
+  cfgDefaults(stored);
+  std::vector<CfgError> errs;
+  TEST_ASSERT_TRUE(mergeStr(stored,
+                            "{\"wifi\":{\"ssid\":\"home\",\"pass\":\"homepass1\",\"more\":[{\"ssid\":\"office\",\"pass\":\"officepw1\"},"
+                            "{\"ssid\":\"cafe\",\"pass\":\"\"},{\"ssid\":\"home\",\"pass\":\"dupedupe1\"},{\"ssid\":\"\",\"pass\":\"\"}]}}",
+                            out, errs));
+  TEST_ASSERT_EQUAL(2, (int)out["wifi"]["more"].size());
+  Config c;
+  cfgToStruct(out.as<JsonVariantConst>(), c);
+  TEST_ASSERT_EQUAL(2, (int)c.wifiMore.size());
+  TEST_ASSERT_EQUAL_STRING("officepw1", c.wifiMore[0].pass.c_str());
+
+  JsonDocument masked;
+  masked.set(out);
+  cfgMask(masked);
+  TEST_ASSERT_EQUAL_STRING(CFG_SECRET_MASK, masked["wifi"]["more"][0]["pass"]);
+  TEST_ASSERT_EQUAL_STRING("", masked["wifi"]["more"][1]["pass"]);
+
+  // Forgetting the first network moves the next one up with its own password.
+  JsonDocument next;
+  TEST_ASSERT_TRUE(mergeStr(out, "{\"wifi\":{\"ssid\":\"office\",\"pass\":\"********\",\"more\":[{\"ssid\":\"cafe\",\"pass\":\"\"}]}}", next, errs));
+  TEST_ASSERT_EQUAL_STRING("officepw1", next["wifi"]["pass"]);
+  // A blank first network is filled from the list.
+  TEST_ASSERT_TRUE(mergeStr(out, "{\"wifi\":{\"ssid\":\"\",\"pass\":\"\",\"more\":[{\"ssid\":\"office\",\"pass\":\"********\"}]}}", next, errs));
+  TEST_ASSERT_EQUAL_STRING("office", next["wifi"]["ssid"]);
+  TEST_ASSERT_EQUAL_STRING("officepw1", next["wifi"]["pass"]);
+  TEST_ASSERT_EQUAL(0, (int)next["wifi"]["more"].size());
+  // Setup over USB adds a network and keeps the others.
+  JsonDocument patch;
+  cfgAddNetworkPatch(out.as<JsonVariantConst>(), "phone", "phonepass1", patch);
+  TEST_ASSERT_TRUE(cfgMerge(out.as<JsonVariantConst>(), patch.as<JsonVariantConst>(), next, errs));
+  TEST_ASSERT_EQUAL_STRING("phone", next["wifi"]["ssid"]);
+  TEST_ASSERT_EQUAL(3, (int)next["wifi"]["more"].size());
+  TEST_ASSERT_EQUAL_STRING("homepass1", next["wifi"]["more"][0]["pass"]);
+
+  TEST_ASSERT_FALSE(mergeStr(out, "{\"wifi\":{\"more\":[{\"ssid\":\"x\",\"pass\":\"short\"}]}}", next, errs));
+  TEST_ASSERT_FALSE(mergeStr(out,
+                             "{\"wifi\":{\"more\":[{\"ssid\":\"a\"},{\"ssid\":\"b\"},{\"ssid\":\"c\"},{\"ssid\":\"d\"},{\"ssid\":\"e\"}]}}",
+                             next, errs));
+}
+
+void test_cfg_pair_flip() {
+  JsonDocument stored, out;
+  cfgDefaults(stored);
+  std::vector<CfgError> errs;
+  Config c;
+  cfgToStruct(stored.as<JsonVariantConst>(), c);
+  TEST_ASSERT_FALSE(c.pairs[0].flip);
+  TEST_ASSERT_TRUE(mergeStr(stored,
+                            "{\"pairs\":[{\"label\":\"USD/XRP\",\"currency\":\"USD\",\"issuer\":\"rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B\",\"symbol\":\"$\",\"flip\":true}]}",
+                            out, errs));
+  cfgToStruct(out.as<JsonVariantConst>(), c);
+  TEST_ASSERT_TRUE(c.pairs[0].flip);
+  TEST_ASSERT_EQUAL_STRING("", c.pairs[0].symbol.c_str());
+  TEST_ASSERT_EQUAL_STRING("$", c.pairs[0].quoteSymbol.c_str());
+  TEST_ASSERT_EQUAL_DOUBLE(2.0, price::invert(0.5));
+  TEST_ASSERT_TRUE(!price::has(price::invert(0)));
+  TEST_ASSERT_TRUE(!price::has(price::invert(NAN)));
+  TEST_ASSERT_EQUAL_DOUBLE(0.5, price::quotePerXrp(2.0, true));
+  TEST_ASSERT_EQUAL_DOUBLE(2.0, price::quotePerXrp(2.0, false));
+}
+
 // ---------- ticker data frames + receive decode ----------
 
 void test_frame_state_roundtrip() {
@@ -864,6 +928,8 @@ int main(int, char **) {
   RUN_TEST(test_cfg_mesh_data_min);
   RUN_TEST(test_effective_name);
   RUN_TEST(test_cfg_mesh_role);
+  RUN_TEST(test_cfg_saved_networks);
+  RUN_TEST(test_cfg_pair_flip);
   RUN_TEST(test_feed_history_follows_time);
   RUN_TEST(test_feed_labels_and_duplicates);
   return UNITY_END();

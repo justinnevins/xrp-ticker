@@ -7,6 +7,7 @@ namespace price {
 static const double kNaN = NAN;
 
 double clean(double v) { return (std::isfinite(v) && v > 0) ? v : kNaN; }
+double invert(double v) { return has(clean(v)) ? clean(1.0 / v) : kNaN; }
 double askFromQuality(double q) { return clean(q * 1e6); }
 double bidFromQuality(double q) { return clean(q > 0 ? 1e6 / q : kNaN); }
 double ammSpot(double amount2Value, double amountDrops) {
