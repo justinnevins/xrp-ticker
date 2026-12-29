@@ -2,6 +2,9 @@
 
 ## 2.9.0
 
+### Fixed
+- T114: the radio is now restarted every minute and gets the SX1262 receive sensitivity patch. This targets lost reception away from the ticker.
+
 ### Added
 - Show a price the other way round, for example RLUSD priced in XRP instead of XRP priced in RLUSD.
 - Save up to 5 Wi-Fi networks. The ticker joins whichever it can find.

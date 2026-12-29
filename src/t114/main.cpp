@@ -29,13 +29,19 @@ const char *kCfgPath = "/xrpt.cfg";
 const uint32_t kAlertMs = 30000;
 const uint32_t kRedrawMs = 5000;
 const size_t kSparkMax = 288;  // 24 h at one frame per 5 min
+// An SX1262 left in continuous receive can stick at low gain, for example after very strong
+// signals next to the ticker, and then miss weaker packets until it is restarted.
+const uint32_t kRadioRefreshMs = 60000;
+const uint32_t kRadioBusyMaxMs = 10000;  // longest wait for a packet that is still arriving
 
 struct Cfg {
   std::string url;
   bool flip = false;
 } g_cfg;
 
-SX1262 g_radio = new Module(LORA_CS, LORA_DIO1, LORA_RESET, LORA_BUSY, SPI);
+Module *g_mod = new Module(LORA_CS, LORA_DIO1, LORA_RESET, LORA_BUSY, SPI);
+SX1262 g_radio = g_mod;
+uint32_t g_radioAtMs = 0;  // last time the radio was (re)started
 volatile bool g_rxFlag = false;
 bool g_radioUp = false;
 mesh::Link g_link;
@@ -95,6 +101,36 @@ void cfgSave() {
 
 // ---------- radio ----------
 
+// Resets the radio chip and puts it in receive. Returns a RadioLib error code.
+int radioStart() {
+  const mesh::Radio &r = g_link.radio;
+  // Power is irrelevant (this node never transmits); sync word 0x2B and preamble 16 are
+  // Meshtastic's. TCXO 1.8 V on DIO3, DIO2 drives the RF switch.
+  g_radioAtMs = millis();
+  int rc = g_radio.begin(r.freqMHz, r.bwKHz, r.sf, r.cr, 0x2B, 10, 16, 1.8f, false);
+  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setDio2AsRfSwitch(true);
+  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setCRC(2);
+  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setRxBoostedGainMode(true);
+  if (rc == RADIOLIB_ERR_NONE) {
+    // Set register 0x8B5 bit 0: a receive sensitivity setting for the SX1262 that is not in the
+    // Semtech datasheet but is widely used with Heltec boards.
+    if (g_mod->SPIsetRegValue(0x8B5, 0x01, 0, 0) != RADIOLIB_ERR_NONE) xlog("rx patch failed");
+    g_radio.setPacketReceivedAction(onRx);
+    rc = g_radio.startReceive();
+  }
+  return rc;
+}
+
+// Restarts the receiver now and then, but not in the middle of a packet.
+void refreshRadio() {
+  if (!g_radioUp || g_rxFlag) return;
+  uint32_t age = millis() - g_radioAtMs;
+  if (age < kRadioRefreshMs) return;
+  if ((g_radio.getIrqFlags() & RADIOLIB_SX126X_IRQ_HEADER_VALID) && age < kRadioRefreshMs + kRadioBusyMaxMs) return;
+  int rc = radioStart();
+  if (rc != RADIOLIB_ERR_NONE) xlog("radio restart failed " + String(rc));  // tried again in a minute
+}
+
 void radioApply() {
   g_radioUp = false;
   g_m.state = tf::State();
@@ -112,16 +148,7 @@ void radioApply() {
     return;
   }
   const mesh::Radio &r = g_link.radio;
-  // Power is irrelevant (this node never transmits); sync word 0x2B and preamble 16 are
-  // Meshtastic's. TCXO 1.8 V on DIO3, DIO2 drives the RF switch.
-  int rc = g_radio.begin(r.freqMHz, r.bwKHz, r.sf, r.cr, 0x2B, 10, 16, 1.8f, false);
-  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setDio2AsRfSwitch(true);
-  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setCRC(2);
-  if (rc == RADIOLIB_ERR_NONE) rc = g_radio.setRxBoostedGainMode(true);
-  if (rc == RADIOLIB_ERR_NONE) {
-    g_radio.setPacketReceivedAction(onRx);
-    rc = g_radio.startReceive();
-  }
+  int rc = radioStart();
   if (rc != RADIOLIB_ERR_NONE) {
     g_m.mode = Model::BadLink;
     g_m.status = "LoRa radio error " + std::to_string(rc);
@@ -397,6 +424,7 @@ void setup() {
 void loop() {
   pollSerial();
   pollRadio();
+  refreshRadio();
   pollButton();
   pollBattery();
   refreshModel();
