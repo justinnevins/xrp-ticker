@@ -20,6 +20,7 @@ input[type=email]{flex:1 1 220px;min-height:48px;font:16px inherit;padding:0 14p
 button{min-height:48px;padding:0 22px;border:0;border-radius:8px;background:var(--acc);color:#04130c;font:700 16px inherit;cursor:pointer}
 label.kit{display:flex;gap:8px;align-items:center;width:100%;color:var(--mute);font-size:15px;min-height:44px}
 label.kit input{width:20px;height:20px;accent-color:var(--acc)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 #ok{color:var(--acc);font-weight:600;min-height:1.5em}
 svg{width:100%;height:auto;filter:drop-shadow(0 30px 60px rgba(35,209,139,.15))}
 .feats{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
@@ -40,6 +41,7 @@ footer a{color:var(--mute)}
 <input type="email" id="email" placeholder="you@example.com" aria-label="Email address" autocomplete="email" required>
 <button type="submit">Join the waitlist</button>
 <label class="kit"><input type="checkbox" id="kit"> I would rather build it myself from a kit (board + case)</label>
+<div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="hp" name="hp_check" tabindex="-1" autocomplete="off"></label></div>
 <div id="ok" role="status"></div>
 </form>
 </div>

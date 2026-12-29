@@ -9,11 +9,19 @@ const WAITLIST = { url: "https://xmtbwczbholtwfnrltwm.supabase.co", key: "sb_pub
   const kit = document.getElementById("kit");
   const out = document.getElementById("ok");
   const btn = form.querySelector("button");
+  const hp = document.getElementById("hp");
+  const MIN_MS = 2000; // bot trap: no person fills the form this soon after load
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = email.value.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { out.textContent = "Enter an email address."; return; }
     if (!WAITLIST.url) { out.textContent = "The waitlist opens soon."; return; }
+    // Say it failed, not "you're on the list", so a person caught by mistake retries.
+    if (hp.value || performance.now() < MIN_MS) {
+      hp.value = "";
+      out.textContent = "That did not go through. Please try again.";
+      return;
+    }
     btn.disabled = true;
     try {
       const r = await fetch(WAITLIST.url + "/rest/v1/xrpt_waitlist", {
