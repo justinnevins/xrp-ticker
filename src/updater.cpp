@@ -29,7 +29,7 @@
 #define FW_VERSION "0.0.0"
 #endif
 #ifndef XRPT_UPDATE_BASE
-#define XRPT_UPDATE_BASE "http://192.168.40.128:8000/"
+#define XRPT_UPDATE_BASE "https://xrpticker.com/firmware/"
 #endif
 #ifdef XRPT_BOARD_V4
 #define XRPT_UPDATE_BOARD "v4"
@@ -224,8 +224,6 @@ void keep() {
 }
 
 void judgeTrial() {
-  // BENCH BUILD ONLY. 2.10.1 crashes on trial.
-  if (millis() > 5000 && !strcmp(FW_VERSION, "2.10.1")) abort();
   upd::Health h;
   h.upMs = millis();
   h.manualSetup = netSetupManual();
@@ -239,7 +237,6 @@ void judgeTrial() {
     for (int i = 0; i < h.pairs; i++)
       if (g_state.pairs[i].updatedMs) h.priceShown = true;
   }
-  if (!strcmp(FW_VERSION, "2.10.2")) h.priceShown = h.radioOk = h.manualSetup = h.nodeConnected = false;  // BENCH: never proves itself
   switch (upd::judge(h)) {
     case upd::Verdict::Keep: keep(); break;
     case upd::Verdict::GoBack:
