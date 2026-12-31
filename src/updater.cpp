@@ -212,7 +212,9 @@ void checkTask(void *) {
     s_error = ok ? "" : "Could not check for updates";
     s_nextCheckMs = millis() + (ok ? kCheckEveryMs : kRetryMs);
   }
-  xlog("update check %s %s", ok ? "ok" : "failed", ok ? info.version.c_str() : "");
+  // The largest free block matters: verifying a certificate needs memory in one piece.
+  xlog("update check %s %s heap=%u block=%u", ok ? "ok" : "failed", ok ? info.version.c_str() : "",
+       (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
   vTaskDelete(nullptr);
 }
 
