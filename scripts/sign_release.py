@@ -31,11 +31,12 @@ def public_key(header="src/update_key.h"):
 def sign(image, key_path, pub_path):
     sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key_path, image],
                          check=True, capture_output=True).stdout
-    with tempfile.NamedTemporaryFile() as s:
+    # Closed before openssl reads it: Windows cannot open a file twice.
+    sig_path = key_path + ".sig"
+    with open(sig_path, "wb") as s:
         s.write(sig)
-        s.flush()
-        ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub_path, "-signature", s.name, image],
-                            capture_output=True).returncode == 0
+    ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub_path, "-signature", sig_path, image],
+                        capture_output=True).returncode == 0
     if not ok:
         sys.exit("sign_release: XRPT_SIGNING_KEY does not match the public key in src/update_key.h")
     return base64.b64encode(sig).decode()
