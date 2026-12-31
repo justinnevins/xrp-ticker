@@ -5,3 +5,9 @@ A release is refused until every reading it needs has a line here.
 
 | Board | Reading | Commit read | Result | Note |
 |---|---|---|---|---|
+| v3 | update | c495431 | pass | 2.9.0 to this build over Wi-Fi: on trial, then kept; settings identical |
+| v4 | update | c495431 | pass | 2.9.0 to this build over Wi-Fi: on trial, kept at about 61 s; settings identical |
+| v3 | boot | c495431 | pass | 10 minutes, live price in every sample, no restart |
+| v4 | boot | c495431 | pass | 10 minutes in send mode, live price in every sample, no restart |
+| v3 | screen | c495431 | pass | maintainer compared all five views |
+| v4 | screen | c495431 | pass | maintainer compared receive-only views and all five normal views |
