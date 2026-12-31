@@ -4,5 +4,9 @@
 #pragma once
 
 #ifndef XRPT_UPDATE_KEY
-static const char XRPT_UPDATE_KEY[] = "not set\n";
+static const char XRPT_UPDATE_KEY[] =
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAz9XL+NZ2t8DCZGFcMBBmM4CIoTK\n"
+    "slig3phqsNbQG6upHO/TO+vwPu+WpndznpOlDmlp5eSLXUE9dmagdhlaxg==\n"
+    "-----END PUBLIC KEY-----\n";
 #endif

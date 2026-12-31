@@ -7,6 +7,7 @@
 #include <NetworkClient.h>
 #include <NetworkClientSecure.h>
 #include <Update.h>
+#include <WiFi.h>
 #include <esp_ota_ops.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -274,9 +275,10 @@ void updaterLoop() {
   bool due;
   {
     StateGuard g;
-    due = g_state.mode == Mode::Run && !stateReceiveOnly() && (int32_t)(millis() - s_nextCheckMs) >= 0;
+    due = (int32_t)(millis() - s_nextCheckMs) >= 0;
   }
-  if (due) updaterCheck();
+  // The certificate check needs the clock.
+  if (due && WiFi.status() == WL_CONNECTED && netTimeValid()) updaterCheck();
 }
 
 void updaterCheck() {
