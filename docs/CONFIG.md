@@ -162,7 +162,7 @@ Auth does not apply while no Wi-Fi is configured (first setup). It does apply in
 | `GET /api/job?id=N` | none | `{"done":false}` or `{"done":true,"result":{...}}` | 401, 404 |
 | `POST /api/action` | `{"do":"..."}` | `{"ok":true}` | 400, 401 |
 | `GET /api/backup` | none | The config as a file named `xrp-ticker-<name>.json` | 401 |
-| `POST /update` | multipart form, field `firmware` | `{"ok":true}`, reboot 1.5 s later | 400, 401, 500 |
+| `POST /update` | multipart form, field `firmware` | `{"ok":true}`, reboot 1.5 s later | 400, 401, 409, 500 |
 
 Errors from `POST /api/config` look like this:
 
@@ -203,6 +203,8 @@ Results:
 | `test-price` | Shows a sample price level alert for the first pair |
 | `mesh-test` | Sends a test message to the Meshtastic channel. 400 `Set up a Meshtastic channel first` if no link is saved, or `This ticker only receives` |
 | `clear-crash` | Erases the saved crash report (`last_crash`) |
+| `check-update` | Asks xrpticker.com for a newer version |
+| `install-update` | Installs the version found. 409 `No update to install right now` |
 
 An unknown name returns 400 `Unknown action`.
 
@@ -223,6 +225,8 @@ An unknown name returns 400 `Unknown action`.
   "alert": false, "overlay": null,
   "mesh": { "on": true, "ok": true, "msg": "", "freq": 906.875, "sent": 12, "ago_s": 340, "last": "XRP/USD 2.4532 +1.3%/24h", "node": "!a1b2c3d4" },
   "uptime_s": 9123, "heap": 182340, "reset_reason": "POWERON",
+  "update": { "latest": "2.10.0", "available": true, "step": "idle", "percent": 0, "error": "",
+              "trial": false, "went_back_from": "" },
   "last_crash": null
 }
 ```
@@ -234,6 +238,8 @@ An unknown name returns 400 `Unknown action`.
 ### Firmware update
 
 `POST /update` takes the app image (`xrp-ticker-app.bin`), not the factory image. The ticker checks the image before it writes anything. It rejects the file with 400 `Not an XRP Ticker app image` if the header is wrong or the project name is not `xrp-ticker`. It rejects it with 400 `Image too large` if the file does not fit. Factory images start with the bootloader, so this check stops them from being flashed by mistake.
+
+It returns 409 while an update is downloading, and for a new version still on trial (`update.trial`).
 
 ```bash
 curl -u admin:PASSWORD -F firmware=@xrp-ticker-app.bin http://xrp-ticker-XXXX.local/update

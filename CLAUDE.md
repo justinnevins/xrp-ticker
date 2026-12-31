@@ -18,6 +18,7 @@ about a real board.
 | `src/t114/`, `variants/t114/`, `boards/`, `scripts/t114.py` | | | yes | | |
 | `web/index.html` (settings app, built into the firmware) | yes | yes | | | |
 | `scripts/version.py`, `embed_web.py` | yes | yes | | | |
+| `scripts/sign_release.py`, `src/update_key.h` (check `proof` / `esp32`) | yes | yes | | | |
 | `scripts/merge_image.py`, `make_manifest.py` | yes | yes | | yes | |
 | `site/install.html`, `t114.html`, `t114.js` | | | | yes | yes |
 | `site/index.html`, `waitlist.js` | | | | | yes |
@@ -53,7 +54,7 @@ changes since the last release need. `release.yml` refuses to publish while one 
 | `boot` | most firmware files | Starts, joins Wi-Fi, shows a live price. 10 minutes with no restart. |
 | `screen` | display, currency, price files | Look at every view on the screen itself. |
 | `radio` | mesh, frame and protocol files | One board sends, the other receives. |
-| `update` | `web.*`, `version.py`, `merge_image.py` | Update over the air from the previous release. Settings survive. |
+| `update` | `web.*`, `update_info.*`, `updater.*`, `update_key.h`, `sign_release.py`, `version.py`, `merge_image.py` | Update over the air from the previous release. Settings survive. |
 
 Record each one as a row in `ops/DEVICE.md`: board, reading, the commit that was on the board (one
 that is on `main`), `pass`, `fail` or `waived`, and a note. A waiver needs a reason and is the

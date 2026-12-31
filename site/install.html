@@ -81,7 +81,16 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
         <span slot="not-allowed" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
       </esp-web-install-button>
     </div>
-    <p class="note">A fresh install erases saved settings. To update without losing settings, use System &gt; Firmware in the ticker's settings page.</p>
+    <p class="note">A fresh install erases saved settings.</p>
+    <h3 id="update-h">Already have a ticker?</h3>
+    <p>Update it over USB and keep your settings. Leave "Erase device" unticked if you are asked. On Wi-Fi you can also use the Update button in the ticker's settings page.</p>
+    <div class="install">
+      <esp-web-install-button id="updater" manifest="firmware/manifest-update.json">
+        <button slot="activate" type="button">Update over USB</button>
+        <span slot="unsupported" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux.</span>
+        <span slot="not-allowed" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux.</span>
+      </esp-web-install-button>
+    </div>
     </div>
     <div id="t114-steps" hidden>
     <ol>
@@ -125,8 +134,8 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 </footer>
 <script>
 var boards = {
-  v3: { name: "Heltec V3", port: "CP210x or USB to UART", manifest: "firmware/manifest.json" },
-  v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json" },
+  v3: { name: "Heltec V3", port: "CP210x or USB to UART", manifest: "firmware/manifest.json", update: "firmware/manifest-update.json" },
+  v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json", update: "firmware/manifest-update-v4.json" },
   t114: { name: "Heltec T114", uf2: true }
 };
 document.querySelectorAll('input[name="board"]').forEach(function (r) {
@@ -137,6 +146,7 @@ document.querySelectorAll('input[name="board"]').forEach(function (r) {
     document.getElementById("t114-steps").hidden = !b.uf2;
     if (b.uf2) return;
     document.getElementById("installer").setAttribute("manifest", b.manifest);
+    document.getElementById("updater").setAttribute("manifest", b.update);
     document.getElementById("board-name").textContent = b.name;
     document.getElementById("port-name").textContent = b.port;
   });

@@ -19,6 +19,7 @@
 #include "notify.h"
 #include "net.h"
 #include "state.h"
+#include "updater.h"
 #include "web_index_gz.h"
 
 namespace {
@@ -294,6 +295,13 @@ void handleAction() {
       sendMsg(400, stateReceiveOnly() ? "This ticker only receives" : "Set up a Meshtastic channel first");
       return;
     }
+  } else if (act == "check-update") {
+    updaterCheck();
+  } else if (act == "install-update") {
+    if (!updaterInstall()) {
+      sendMsg(409, "No update to install right now");
+      return;
+    }
   } else if (act == "factory-reset") {
     configErase();
     scheduleReboot(1500);
@@ -411,11 +419,16 @@ void handleUpload() {
   HTTPUpload &up = server.upload();
   switch (up.status) {
     case UPLOAD_FILE_START: {
-      if (Update.isRunning()) Update.abort();
+      if (Update.isRunning() && !updaterBusy()) Update.abort();
       ota = Ota();
       if (netInSetup()) netNoteActivity();
       if (!authOk()) {
         otaFail(401, "Password required");
+        return;
+      }
+      // The spare slot holds the version to go back to, or is being written right now.
+      if (updaterOnTrial() || updaterBusy()) {
+        otaFail(409, "Busy with an update, try again in a few minutes");
         return;
       }
       if (up.name != "firmware") {

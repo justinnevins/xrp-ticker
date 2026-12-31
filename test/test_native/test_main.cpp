@@ -13,6 +13,7 @@
 #include "mesh_proto.h"
 #include "ticker_frame.h"
 #include "feed.h"
+#include "update_info.h"
 
 void setUp() {}
 void tearDown() {}
@@ -889,6 +890,70 @@ void test_feed_labels_and_duplicates() {
   TEST_ASSERT_FALSE(seen.check(2, 100));
 }
 
+static const char *kVersionFile =
+    "{\"version\":\"2.10.0\",\"boards\":{\"v3\":{\"file\":\"xrp-ticker-app.bin\",\"size\":1000,\"sig\":\"AAAA\"},"
+    "\"v4\":{\"file\":\"xrp-ticker-v4-app.bin\",\"size\":2000,\"sig\":\"BBBB\"}}}";
+
+void test_update_version_file_picks_the_board() {
+  upd::Info i;
+  TEST_ASSERT_TRUE(upd::parseVersionFile(kVersionFile, "v4", i));
+  TEST_ASSERT_EQUAL_STRING("2.10.0", i.version.c_str());
+  TEST_ASSERT_EQUAL_STRING("xrp-ticker-v4-app.bin", i.file.c_str());
+  TEST_ASSERT_EQUAL_UINT32(2000, i.size);
+  TEST_ASSERT_FALSE(upd::parseVersionFile(kVersionFile, "v5", i));
+}
+
+void test_update_version_file_refuses_bad_fields() {
+  upd::Info i;
+  TEST_ASSERT_FALSE(upd::parseVersionFile("<html>", "v3", i));
+  TEST_ASSERT_FALSE(upd::parseVersionFile("{\"version\":\"2.10.0-rc1\",\"boards\":{\"v3\":{\"file\":\"a.bin\",\"size\":1,\"sig\":\"A\"}}}", "v3", i));
+  TEST_ASSERT_FALSE(upd::parseVersionFile("{\"version\":\"2.10.0\",\"boards\":{\"v3\":{\"file\":\"../a.bin\",\"size\":1,\"sig\":\"A\"}}}", "v3", i));
+  TEST_ASSERT_FALSE(upd::parseVersionFile("{\"version\":\"2.10.0\",\"boards\":{\"v3\":{\"file\":\"http://x/a\",\"size\":1,\"sig\":\"A\"}}}", "v3", i));
+  TEST_ASSERT_FALSE(upd::parseVersionFile("{\"version\":\"2.10.0\",\"boards\":{\"v3\":{\"file\":\"a.bin\",\"size\":9999999,\"sig\":\"A\"}}}", "v3", i));
+  TEST_ASSERT_FALSE(upd::parseVersionFile("{\"version\":\"2.10.0\",\"boards\":{\"v3\":{\"file\":\"a.bin\",\"size\":1}}}", "v3", i));
+}
+
+void test_update_newer_versions_only() {
+  TEST_ASSERT_TRUE(upd::isNewer("2.10.0", "2.9.0"));
+  TEST_ASSERT_TRUE(upd::isNewer("3.0.0", "2.9.9"));
+  TEST_ASSERT_TRUE(upd::isNewer("2.9.1", "2.9.0-4-gabc1234"));
+  TEST_ASSERT_FALSE(upd::isNewer("2.9.0", "2.9.0"));
+  TEST_ASSERT_FALSE(upd::isNewer("2.9.0", "2.9.0-4-gabc1234"));
+  TEST_ASSERT_FALSE(upd::isNewer("2.8.0", "2.9.0"));
+  TEST_ASSERT_FALSE(upd::isNewer("", "2.9.0"));
+  TEST_ASSERT_FALSE(upd::isNewer("2.10.0", "abc1234"));
+}
+
+void test_update_trial_needs_a_price() {
+  upd::Health h;
+  h.wifiConfigured = true;
+  h.pairs = 1;
+  h.nodeConnected = true;
+  h.upMs = upd::kSettleMs;
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Wait);
+  h.upMs = upd::kTrialMs;
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::GoBack);
+  h.upMs = 5000;
+  h.priceShown = true;
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Keep);
+}
+
+void test_update_trial_without_a_price() {
+  upd::Health h;
+  h.upMs = upd::kSettleMs - 1;  // no Wi-Fi set up
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Wait);
+  h.upMs = upd::kSettleMs;
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Keep);
+  h.receiveOnly = true;  // the radio has to listen
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Wait);
+  h.radioOk = true;
+  TEST_ASSERT_TRUE(upd::judge(h) == upd::Verdict::Keep);
+  upd::Health s;
+  s.wifiConfigured = true;
+  s.manualSetup = true;
+  TEST_ASSERT_TRUE(upd::judge(s) == upd::Verdict::Keep);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_currency_usd_kept);
@@ -932,5 +997,10 @@ int main(int, char **) {
   RUN_TEST(test_cfg_pair_flip);
   RUN_TEST(test_feed_history_follows_time);
   RUN_TEST(test_feed_labels_and_duplicates);
+  RUN_TEST(test_update_version_file_picks_the_board);
+  RUN_TEST(test_update_version_file_refuses_bad_fields);
+  RUN_TEST(test_update_newer_versions_only);
+  RUN_TEST(test_update_trial_needs_a_price);
+  RUN_TEST(test_update_trial_without_a_price);
   return UNITY_END();
 }

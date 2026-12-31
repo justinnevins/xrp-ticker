@@ -62,6 +62,7 @@ def main():
     print(" ".join(cmd))
     subprocess.check_call(cmd)
     shutil.copyfile(parts["firmware"], os.path.join(a.out, "xrp-ticker-app.bin"))
+    shutil.copyfile(boot_app0, os.path.join(a.out, "boot_app0.bin"))  # for the keep-settings update
     for f in ("xrp-ticker-factory.bin", "xrp-ticker-app.bin"):
         p = os.path.join(a.out, f)
         print("%s %d bytes" % (p, os.path.getsize(p)))

@@ -116,7 +116,7 @@ The browser installer writes the whole flash from address 0. That wipes your sav
 
 To keep your settings:
 
-- Update from the settings app instead: System > Firmware, and upload `xrp-ticker-app.bin` from the release page. The ticker rejects the factory image there.
+- Update instead of reinstalling: click **Update over USB** on the installer page, or use System > Firmware in the settings app.
 - Or download a backup first (System > Download backup). After the install, set up Wi-Fi, then use Restore. The backup holds no passwords, so enter your Wi-Fi password and admin password again.
 
 ## Reset the ticker
