@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.1
+
+- An update that loses the connection, for example on a weak Wi-Fi signal, now carries on where it stopped.
+
 ## 2.10.0
 
 - The settings app shows "Update available" with one button. The ticker checks xrpticker.com once a day and installs only images signed by this project.

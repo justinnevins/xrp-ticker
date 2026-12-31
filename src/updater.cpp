@@ -16,6 +16,9 @@
 #include <mbedtls/sha256.h>
 #include <string.h>
 
+#include <memory>
+#include <new>
+
 #include "board.h"
 #include "certs.h"
 #include "mesh.h"
@@ -46,6 +49,7 @@ const uint32_t kFirstCheckMs = 90 * 1000;
 const uint32_t kCheckEveryMs = 24UL * 60 * 60 * 1000;
 const uint32_t kRetryMs = 60UL * 60 * 1000;
 const uint32_t kStallMs = 20000;
+const int kMaxResumes = 10;  // a weak signal can drop the connection several times in one image
 const size_t kMaxVersionFile = 4096;
 
 enum class Step : uint8_t { Idle, Checking, Installing, Restarting, Failed };
@@ -82,7 +86,7 @@ struct Get {
   NetworkClient plain;
   NetworkClientSecure tls;
   HTTPClient http;
-  int open(const String &url) {
+  int open(const String &url, size_t from = 0) {
     http.setConnectTimeout(10000);
     http.setTimeout(10000);
     bool ok;
@@ -92,7 +96,9 @@ struct Get {
     } else {
       ok = http.begin(plain, url);
     }
-    return ok ? http.GET() : -1;
+    if (!ok) return -1;
+    if (from) http.addHeader("Range", String("bytes=") + (unsigned)from + "-");
+    return http.GET();
   }
   ~Get() { http.end(); }
 };
@@ -126,12 +132,20 @@ bool headerOk(const uint8_t *h, const std::string &version) {
          strncmp((const char *)h + 80, XRPT_PROJECT_NAME, 32) == 0;
 }
 
+// Asks for the image from byte `from` on. False unless the server sends exactly the rest of it.
+bool openImage(std::unique_ptr<Get> &get, const upd::Info &info, size_t from) {
+  get.reset();  // free the old connection before making another: TLS needs the memory
+  get.reset(new (std::nothrow) Get());
+  if (!get) return false;
+  int code = get->open(String(XRPT_UPDATE_BASE) + info.file.c_str(), from);
+  return code == (from ? HTTP_CODE_PARTIAL_CONTENT : HTTP_CODE_OK) && get->http.getSize() == (int)(info.size - from);
+}
+
 // Returns nullptr on success, else what to tell the user.
 const char *download(const upd::Info &info) {
-  Get get;
-  if (get.open(String(XRPT_UPDATE_BASE) + info.file.c_str()) != HTTP_CODE_OK) return "Could not download the update";
-  if (get.http.getSize() != (int)info.size) return "The download does not match the version file";
-  NetworkClient *in = get.http.getStreamPtr();
+  std::unique_ptr<Get> get;
+  if (!openImage(get, info, 0)) return "Could not download the update";
+  NetworkClient *in = get->http.getStreamPtr();
   if (!Update.begin(info.size, U_FLASH)) return "Could not start writing the update";
 
   static uint8_t buf[4096];
@@ -142,13 +156,26 @@ const char *download(const upd::Info &info) {
   const char *err = nullptr;
   size_t done = 0;
   uint32_t lastData = millis();
+  int resumes = 0;
   while (done < info.size && !err) {
     size_t want = info.size - done;
     if (want > sizeof(buf)) want = sizeof(buf);
     int n = in->available() ? in->read(buf, want) : 0;
     if (n <= 0) {
-      if (!in->connected() || millis() - lastData > kStallMs) err = "The download stopped";
-      vTaskDelay(pdMS_TO_TICKS(10));
+      if (in && in->connected() && millis() - lastData <= kStallMs) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        continue;
+      }
+      // Pick up where it stopped. What is written and hashed so far stays.
+      in = nullptr;
+      while (!in && resumes < kMaxResumes) {
+        resumes++;
+        xlog("update resume %d at %u", resumes, (unsigned)done);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        if (openImage(get, info, done)) in = get->http.getStreamPtr();
+      }
+      if (!in) err = "The download stopped";
+      lastData = millis();
       continue;
     }
     lastData = millis();
