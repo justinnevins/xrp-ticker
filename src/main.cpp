@@ -16,6 +16,7 @@
 #include "net.h"
 #include "serial_cmd.h"
 #include "state.h"
+#include "updater.h"
 #include "web.h"
 #include "xrpl_client.h"
 
@@ -92,6 +93,7 @@ void setup() {
   xrplBegin();
   jobsBegin();
   meshBegin();
+  updaterBegin();
   webBegin();
 }
 
@@ -104,5 +106,6 @@ void loop() {
   displayLoop();
   buttonLoop();
   webLoop();
+  updaterLoop();
   delay(2);
 }

@@ -78,6 +78,7 @@ dialog::backdrop{background:#000a}
 <div class="page">
 <header><div><div class="nm" id="nm"><div class="sk" style="width:120px;margin:0"></div></div><div class="v" id="fw"></div></div><div class="sp"></div><span class="pill off" id="pill" role="status"><i></i><span>Offline</span></span></header>
 <div id="bn"></div>
+<div id="upd" role="status"></div>
 <section class="mirror">
 <canvas id="oled" width="128" height="64" role="img" aria-label="Ticker display mirror"></canvas>
 <div class="btns"><button id="nv">Next view</button><button id="np">Next pair</button><button id="dz" class="p" hidden>Close alert</button></div>
@@ -244,7 +245,34 @@ function head(){
   }
   var b=$("#bn"),m=fails>=3?"Lost contact with the ticker. Retrying...":st&&st.mode==="setup"?st.mesh&&st.mesh.rx?"Settings mode. Choose Exit setup mode on the System tab when you are done.":"Connect your ticker to Wi-Fi to finish setup.":"";
   if(b.textContent!==m){b.textContent="";if(m)b.append(h("div",{"class":"banner"+(fails>=3?"":" info"),role:"alert"},m))}
+  updates();
   if(tabNow==="system"){var pr=$("#sj");if(pr&&st)pr.textContent=JSON.stringify(st,null,1)}
+}
+/* device updates */
+var updKey="";
+function updText(u){
+  if(!u)return"";
+  if(u.step==="installing")return"Installing v"+u.latest+": "+u.percent+"%. Keep the ticker plugged in.";
+  if(u.step==="restarting")return"Installed. The ticker is restarting.";
+  if(u.step==="checking")return"Checking...";
+  if(u.trial)return"New version on trial. It is kept once it shows a price.";
+  if(u.step==="failed"||u.error)return u.error;
+  if(u.available)return"Update available: v"+u.latest;
+  return u.latest?"You have the latest version.":"";
+}
+function updates(){
+  var u=st&&st.update,us=$("#us");
+  if(us)us.textContent=updText(u);
+  if(!u)return;
+  if(u.step==="installing"||u.step==="restarting")reloadOn=true;
+  var show=u.available||u.step==="installing"||u.step==="restarting"||u.step==="failed"&&u.latest||u.went_back_from;
+  var key=show?[u.available,u.step,u.percent,u.latest,u.error,u.went_back_from].join():"";
+  if(key===updKey)return;
+  updKey=key;var b=$("#upd");b.textContent="";
+  if(!show)return;
+  if(u.went_back_from)b.append(h("div",{"class":"banner"},"Version "+u.went_back_from+" did not start properly, so the ticker went back to v"+st.fw+"."));
+  if(u.available||u.step!=="idle")b.append(h("div",{"class":"banner info"},h("div",null,updText(u)),
+    u.available&&(u.step==="idle"||u.step==="failed")?h("div",{"class":"acts",style:"margin-top:8px"},B("Update now","p",function(){act("install-update")})):null));
 }
 $("#nv").onclick=function(){act("next-view")};
 $("#np").onclick=function(){act("next-pair")};
@@ -577,7 +605,8 @@ function systemTab(){
   fb.disabled=true;fc.addEventListener("input",function(){fb.disabled=fc.value!==(st&&st.name||cfg.device.name)});
   m.append(h("div",{"class":"card"},h("h2",null,"Backup"),h("div",{"class":"acts"},B("Download backup","",backup,"dl")),
     h("div",{"class":"f",style:"margin-top:12px"},h("label",null,h("span",null,"Restore from a backup file"),rf)),out));
-  m.append(h("div",{"class":"card"},h("h2",null,"Firmware"),h("div",{"class":"f"},h("label",null,h("span",null,"Choose an app .bin file to upload"),fw)),fs));
+  m.append(h("div",{"class":"card"},h("h2",null,"Firmware"),h("p",{"class":"muted",id:"us",role:"status"},updText(st&&st.update)),h("div",{"class":"acts",style:"margin-bottom:12px"},B("Check for updates","",function(){act("check-update")})),
+    h("div",{"class":"f"},h("label",null,h("span",null,"Or upload an app .bin file"),fw)),fs));
   m.append(h("div",{"class":"card"},h("h2",null,"Device"),h("div",{"class":"acts"},B("Reboot","",function(){act("reboot");reloadOn=true}),su,st&&st.mode==="setup"?B("Exit setup mode","",function(){act("exit-setup");reloadOn=true}):null),
     h("div",{"class":"f",style:"margin-top:16px"},h("label",null,h("span",null,"Factory reset erases all settings. Type the device name to confirm."),fc)),fb));
   var lc=st&&st.last_crash;

@@ -106,7 +106,11 @@ If the ticker has no saved Wi-Fi, or cannot join any saved network after two tri
 
 ## Updating
 
-Open the settings app (http://xrp-ticker-XXXX.local), go to System, and upload the `xrp-ticker-app.bin` file from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Your settings stay. Do not upload the factory image there. The ticker rejects it.
+Your settings stay with any of these.
+
+- **On Wi-Fi:** the ticker checks once a day. When the settings app (http://xrp-ticker-XXXX.local) shows "Update available", click **Update now**. You can also check on the System tab. A new version that does not reach a price within 10 minutes is undone.
+- **Over USB:** click **Update over USB** on the [installer page](https://xrpticker.com/install.html).
+- **By file:** on the System tab, upload `xrp-ticker-app.bin` from the latest [release](https://github.com/justinnevins/xrp-ticker/releases/latest) (`xrp-ticker-v4-app.bin` on a Heltec V4). Do not upload the factory image there. The ticker rejects it.
 
 ## Protect your settings
 

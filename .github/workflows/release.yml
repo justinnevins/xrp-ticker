@@ -45,6 +45,10 @@ jobs:
         run: |
           python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --out dist/manifest.json
           python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --name "XRP Ticker (Heltec V4)" --factory xrp-ticker-v4-factory.bin --out dist/manifest-v4.json
+      - name: Manifests for updating over USB
+        run: |
+          python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --update xrp-ticker-app.bin --out dist/manifest-update.json
+          python scripts/make_manifest.py --version "${XRPT_FW_VERSION}" --update xrp-ticker-v4-app.bin --out dist/manifest-update-v4.json
       - name: Release notes
         run: |
           python - <<'PY'
@@ -60,6 +64,10 @@ jobs:
               body = "XRP Ticker firmware " + ver + " for the Heltec V3. Flash it from the installer site."
           open("release-notes.md", "w", encoding="utf-8").write(body + "\n")
           PY
+      - name: Signing key is set
+        env:
+          XRPT_SIGNING_KEY: ${{ secrets.XRPT_SIGNING_KEY }}
+        run: test -n "$XRPT_SIGNING_KEY" || { echo "Set the XRPT_SIGNING_KEY secret first"; exit 1; }
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -86,11 +94,15 @@ jobs:
               --notes-file release-notes.md \
               $assets
           fi
+      - name: Sign the app images and write the version file
+        env:
+          XRPT_SIGNING_KEY: ${{ secrets.XRPT_SIGNING_KEY }}
+        run: python3 scripts/sign_release.py --version "${XRPT_FW_VERSION}" --dist dist
       - name: Assemble Pages content
         run: |
           mkdir -p _site/firmware
           cp -r site/. _site/
-          cp dist/manifest.json dist/xrp-ticker-factory.bin dist/manifest-v4.json dist/xrp-ticker-v4-factory.bin _site/firmware/
+          cp dist/manifest.json dist/xrp-ticker-factory.bin dist/manifest-v4.json dist/xrp-ticker-v4-factory.bin dist/update.json dist/xrp-ticker-app.bin dist/xrp-ticker-v4-app.bin dist/boot_app0.bin dist/manifest-update.json dist/manifest-update-v4.json _site/firmware/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0
+
+- The settings app shows "Update available" with one button. The ticker checks xrpticker.com once a day and installs only images signed by this project.
+- A new version is kept only after it shows a price. If it does not, the ticker goes back to the old one.
+- The installer page has "Update over USB", which keeps your settings.
+
 ## 2.9.0
 
 ### Added

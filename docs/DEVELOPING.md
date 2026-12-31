@@ -166,6 +166,12 @@ The tests cover the config rules, currency handling and the price engine. They r
 
 CI runs the tests and a full firmware build on every push. Pushing a tag that starts with `v` builds a release.
 
+## Device updates
+
+A ticker reads `https://xrpticker.com/firmware/update.json` once a day. When it lists a newer version, the settings page shows an Update button. The ticker installs only images signed with the release key: `scripts/sign_release.py` signs them in `release.yml` with the Actions secret `XRPT_SIGNING_KEY`, and `src/update_key.h` holds the public half. A new version is on trial until it shows a price; if it crashes, restarts or finds nothing for 10 minutes, the bootloader returns to the old one.
+
+To test against your own server, build with `-DXRPT_UPDATE_BASE='"http://192.168.1.10:8000/"'` and your own public key in `XRPT_UPDATE_KEY`.
+
 ## Edit the settings app
 
 `web/index.html` is plain HTML, CSS and JavaScript. Edit it, then build. The build gzips it into `include/web_index_gz.h` (a generated file that git ignores). Keep it under 40 KB gzipped. CI fails the build above that.

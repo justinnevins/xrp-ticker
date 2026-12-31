@@ -5,6 +5,7 @@
 #include "boot_log.h"
 #include "crash.h"
 #include "mesh.h"
+#include "updater.h"
 
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -121,6 +122,8 @@ String stateJson() {
       setup["pin"] = s.apPin;
     }
 
+    updaterStateJson(d["update"].to<JsonObject>());
+
     JsonObject node = d["node"].to<JsonObject>();
     node["url"] = s.nodeUrl;
     // TLS mode describes a live link only; while connecting there is none yet.
@@ -193,6 +196,7 @@ void scheduleReboot(uint32_t delayMs) {
 void stateLoop() {
   if (s_rebootPending && (int32_t)(millis() - s_rebootAtMs) >= 0) {
     s_rebootPending = false;
+    updaterBeforeRestart();
     ESP.restart();
   }
 }
