@@ -27,6 +27,7 @@
 #include "state.h"
 #include "update_info.h"
 #include "update_key.h"
+#include "xrpl_client.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "0.0.0"
@@ -201,7 +202,9 @@ const char *download(const upd::Info &info) {
 
 void checkTask(void *) {
   upd::Info info;
+  xrplPause(true);  // room for a second secure connection
   bool ok = fetchInfo(info);
+  xrplPause(false);
   {
     StateGuard g;
     if (ok) s_found = info;
@@ -219,8 +222,10 @@ void installTask(void *) {
     StateGuard g;
     info = s_found;
   }
+  xrplPause(true);
   const char *err = download(info);
   if (err) {
+    xrplPause(false);  // on success it stays closed until the restart
     setStep(Step::Failed, err);
     xlog("update failed: %s", err);
   } else {
