@@ -39,6 +39,8 @@ h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-3); }
 .btn.secondary { width: auto; background: none; color: var(--primary); border: 1px solid var(--primary); }
 .note { color: var(--muted); font-size: var(--fs-sm); }
 p.note { margin: var(--space-3) 0 0; }
+#update { scroll-margin-top: var(--space-4); }
+#update:target { border: 2px solid var(--primary); box-shadow: 0 0 0 4px rgba(35, 196, 255, .35); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .board { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .board label { display: flex; align-items: center; gap: var(--space-2); min-height: 56px; padding: var(--space-2); border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
@@ -94,7 +96,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
         <span slot="unsupported" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
         <span slot="not-allowed" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
       </esp-web-install-button>
-      <p class="note">A fresh install erases saved settings. <a href="#update-h">Update instead</a></p>
+      <p class="note">A fresh install erases saved settings. <a href="#update" id="update-link">Update instead</a></p>
     </li>
     <li class="step" data-path="esp">
       <span class="num" aria-hidden="true">4</span>
@@ -140,7 +142,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
     </li>
   </ol>
 
-  <section class="card" data-path="esp" aria-labelledby="update-h">
+  <section class="card" id="update" data-path="esp" aria-labelledby="update-h">
     <h2 id="update-h">Already have a ticker?</h2>
     <p>Update it over USB and keep your settings. Leave "Erase device" unticked if you are asked. On Wi-Fi you can also use the Update button in the ticker's settings page.</p>
     <esp-web-install-button id="updater" manifest="firmware/manifest-update.json">
@@ -154,16 +156,16 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
     <summary>Drivers</summary>
     <ul>
       <li>Heltec V4: no driver needed on any system. It shows up as USB JTAG/serial debug unit</li>
-      <li>Heltec V3 on Windows: No port listed? Install the <a href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads" rel="noopener">Silicon Labs CP210x driver</a></li>
+      <li>Heltec V3 on Windows: No port listed? Install the <a href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads" target="_blank" rel="noopener">Silicon Labs CP210x driver</a></li>
       <li>Linux: <code>sudo usermod -aG dialout $USER</code>, then log out and in</li>
       <li>macOS: none</li>
     </ul>
   </details>
 
-  <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" rel="noopener">Heltec WiFi LoRa 32 V3</a> or <a href="https://heltec.org/project/wifi-lora-32-v4/" rel="noopener">V4</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" rel="noopener">Heltec Mesh Node T114</a></p>
+  <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" target="_blank" rel="noopener">Heltec WiFi LoRa 32 V3</a> or <a href="https://heltec.org/project/wifi-lora-32-v4/" target="_blank" rel="noopener">V4</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" target="_blank" rel="noopener">Heltec Mesh Node T114</a></p>
 </main>
 <footer>
-  <a href="https://github.com/justinnevins/xrp-ticker" rel="noopener">GitHub</a>
+  <a href="https://github.com/justinnevins/xrp-ticker" target="_blank" rel="noopener">GitHub</a>
   <span>Firmware <span id="fw-version">unknown</span></span>
   <span>MIT license</span>
 </footer>
