@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.3
+
+- Installer page: links to other sites open in a new tab.
+- "Update instead" now starts the update over USB.
+- No firmware changes apart from the version number.
+
 ## 2.10.2
 
 - The installer page is now five steps shown left to right, each with a picture.
