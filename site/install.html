@@ -18,7 +18,7 @@
   --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   --fs-xs: 0.75rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.25rem;
   --fs-xl: 1.75rem; --fs-2xl: 2.5rem;
-  --maxw: 720px;
+  --maxw: 1280px;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--fs-md); line-height: 1.5; }
@@ -27,24 +27,34 @@ a { color: var(--primary); }
 a:focus-visible, summary:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 h1 { font-size: var(--fs-2xl); margin: var(--space-5) 0 var(--space-2); line-height: 1.15; }
 h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-3); }
-.lead { color: var(--muted); font-size: var(--fs-lg); margin: 0 0 var(--space-5); }
-.hero img { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.lead { color: var(--muted); font-size: var(--fs-lg); margin: 0 0 var(--space-6); }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); margin-top: var(--space-5); }
-ol { margin: 0 0 var(--space-5); padding-left: var(--space-5); }
-li { margin-bottom: var(--space-2); }
-.install { margin: var(--space-4) 0; }
-.install a.btn { display: inline-flex; align-items: center; text-decoration: none; }
-.install button, .install a.btn {
-  height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm);
-  background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer;
+.path { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
+.step { position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); }
+.step h2, .step p { margin: 0; }
+.num { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.art { display: block; width: 100%; max-width: 300px; height: auto; align-self: center; font-family: var(--font); }
+.step > .btn, .step > esp-web-install-button { margin-top: auto; }
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.btn.secondary { width: auto; background: none; color: var(--primary); border: 1px solid var(--primary); }
+.note { color: var(--muted); font-size: var(--fs-sm); }
+p.note { margin: var(--space-3) 0 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.board { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.board label { display: flex; align-items: center; gap: var(--space-2); min-height: 56px; padding: var(--space-2); border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
+.board label:has(input:checked) { border-color: var(--primary); }
+.board label:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.board input { width: 18px; height: 18px; margin: 0; flex: none; }
+.board svg { width: 56px; flex: none; }
+.board b, .board small { display: block; white-space: nowrap; }
+.board small { color: var(--muted); }
+[hidden] { display: none !important; }
+@media (min-width: 640px) { .path { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) {
+  .path { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); }
+  /* the line that joins each step to the next one */
+  .step:not(.last)::after { content: ""; position: absolute; top: 35px; left: 64px; right: -30px; height: 3px; background: var(--primary); opacity: .45; }
 }
-.warn { color: var(--warning); font-size: var(--fs-sm); margin: 0; }
-.note { color: var(--muted); font-size: var(--fs-sm); margin: var(--space-3) 0 0; }
-.unsupported { color: var(--muted); font-size: var(--fs-sm); }
-.board { border: 0; padding: 0; margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
-.board legend { font-weight: 600; margin-bottom: var(--space-2); }
-.board label { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
-.board input { width: 20px; height: 20px; }
 details { margin-top: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4) var(--space-5); }
 summary { cursor: pointer; font-weight: 600; }
 details ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); }
@@ -54,63 +64,93 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
 </head>
 <body>
 <main>
-  <section class="hero">
-    <img src="assets/ticker-demo.jpg" alt="XRP Ticker showing a live XRP price on the Heltec V3 OLED display">
-    <h1>XRP Ticker</h1>
-    <p class="lead">Live XRP prices from the XRPL DEX on a $20 board. Set up in your browser.</p>
-  </section>
+  <h1>Set up your XRP Ticker</h1>
+  <p class="lead">Five steps, in your browser. Use Chrome or Edge on a computer.</p>
 
-  <section class="card" aria-labelledby="install-h">
-    <h2 id="install-h">Install</h2>
-    <fieldset class="board">
-      <legend>Your board</legend>
-      <label><input type="radio" name="board" value="v3" checked> Heltec V3</label>
-      <label><input type="radio" name="board" value="v4"> Heltec V4</label>
-      <label><input type="radio" name="board" value="t114"> Heltec T114 (second screen)</label>
-    </fieldset>
-    <div id="esp-steps">
-    <ol>
-      <li>Plug the <span id="board-name">Heltec V3</span> into USB</li>
-      <li>Click Install and pick the port (<span id="port-name">CP210x or USB to UART</span>)</li>
-      <li>Enter your Wi-Fi when asked</li>
-    </ol>
-    <div class="install">
+  <ol class="path">
+    <li class="step">
+      <span class="num" aria-hidden="true">1</span>
+      <h2>Pick your board</h2>
+      <fieldset class="board"><legend class="sr">Your board</legend>
+        <label><input type="radio" name="board" value="v3" checked><svg viewBox="0 0 56 32" aria-hidden="true"><rect x="8" y="3" width="44" height="26" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="14" y="8" width="24" height="16" rx="2" fill="#020304" stroke="#2a333e" stroke-width="2"/><rect x="4" y="12" width="6" height="8" rx="2" fill="#8b98a5" stroke="#8b98a5" stroke-width="2"/><circle cx="45" cy="11" r="2.5" fill="none" stroke="#8b98a5"/><circle cx="45" cy="21" r="2.5" fill="none" stroke="#8b98a5"/></svg><span><b>Heltec V3</b><small>The ticker</small></span></label>
+        <label><input type="radio" name="board" value="v4"><svg viewBox="0 0 56 32" aria-hidden="true"><rect x="8" y="3" width="44" height="26" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="14" y="8" width="24" height="16" rx="2" fill="#020304" stroke="#2a333e" stroke-width="2"/><rect x="4" y="12" width="6" height="8" rx="2" fill="#8b98a5" stroke="#8b98a5" stroke-width="2"/><circle cx="45" cy="11" r="2.5" fill="none" stroke="#8b98a5"/><circle cx="45" cy="21" r="2.5" fill="none" stroke="#8b98a5"/></svg><span><b>Heltec V4</b><small>The ticker</small></span></label>
+        <label><input type="radio" name="board" value="t114"><svg viewBox="0 0 56 32" aria-hidden="true"><rect x="8" y="3" width="44" height="26" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="14" y="8" width="24" height="16" rx="2" fill="#020304" stroke="#2a333e" stroke-width="2"/><rect x="4" y="12" width="6" height="8" rx="2" fill="#8b98a5" stroke="#8b98a5" stroke-width="2"/><rect x="17" y="17" width="18" height="4" fill="#3ccf91"/></svg><span><b>Heltec T114</b><small>Second screen</small></span></label>
+      </fieldset>
+      <p class="note">The next steps change to match.</p>
+    </li>
+    <li class="step" data-path="esp">
+      <span class="num" aria-hidden="true">2</span>
+      <h2>Plug it in</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="A USB cable connects the board to a laptop"><rect x="6" y="24" width="84" height="58" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="13" y="31" width="70" height="44" rx="3" fill="#0b0e11" stroke="#2a333e" stroke-width="2"/><path d="M0 92 H98 L90 84 H8 Z" fill="#3a4654"/><path d="M92 82 C 112 112, 96 66, 112 66" fill="none" stroke="#23c4ff" stroke-width="4" stroke-linecap="round"/><rect x="112" y="44" width="84" height="46" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="126" y="52" width="46" height="30" rx="3" fill="#020304" stroke="#2a333e" stroke-width="2"/><text x="149" y="72" font-size="12" font-weight="700" fill="#7ddcff" text-anchor="middle">XRP</text><rect x="107" y="61" width="8" height="12" rx="2" fill="#8b98a5" stroke="#8b98a5" stroke-width="2"/><circle cx="184" cy="57" r="4" fill="none" stroke="#8b98a5"/><circle cx="184" cy="77" r="4" fill="none" stroke="#8b98a5"/></svg>
+      <p>Connect your <span id="board-name">Heltec V3</span> with a USB cable that carries data.</p>
+    </li>
+    <li class="step" data-path="esp">
+      <span class="num" aria-hidden="true">3</span>
+      <h2>Click Install</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="The browser asks which serial port to use"><rect x="8" y="6" width="184" height="108" rx="9" fill="#f4f6f8" stroke="#c9d1d9" stroke-width="2"/><text x="20" y="28" font-size="13" font-weight="700" fill="#14181d" text-anchor="start">Pick a port</text><rect x="20" y="38" width="160" height="28" rx="4" fill="#cfeefc" stroke="#0a7fb0" stroke-width="2"/><text x="28" y="57" font-size="13" font-weight="700" fill="#06202e" text-anchor="start">USB serial</text><rect x="112" y="80" width="68" height="24" rx="4" fill="#0a7fb0" stroke="#0a7fb0" stroke-width="2"/><text x="146" y="97" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">Connect</text></svg>
+      <p>Pick <strong id="port-name">CP210x or USB to UART</strong> in the box your browser opens.</p>
       <esp-web-install-button id="installer" manifest="firmware/manifest.json">
-        <button slot="activate" type="button">Install</button>
-        <span slot="unsupported" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
-        <span slot="not-allowed" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
+        <button class="btn" slot="activate" type="button">Install</button>
+        <span slot="unsupported" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
+        <span slot="not-allowed" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
       </esp-web-install-button>
-    </div>
-    <p class="note">A fresh install erases saved settings.</p>
-    <h3 id="update-h">Already have a ticker?</h3>
+      <p class="note">A fresh install erases saved settings. <a href="#update-h">Update instead</a></p>
+    </li>
+    <li class="step" data-path="esp">
+      <span class="num" aria-hidden="true">4</span>
+      <h2>Enter Wi-Fi</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="A box asking for the Wi-Fi name and password"><rect x="8" y="6" width="184" height="108" rx="9" fill="#f4f6f8" stroke="#c9d1d9" stroke-width="2"/><text x="20" y="28" font-size="13" font-weight="700" fill="#14181d" text-anchor="start">Wi-Fi</text><rect x="20" y="36" width="160" height="22" rx="4" fill="#ffffff" stroke="#8b98a5" stroke-width="2"/><text x="28" y="51" font-size="11" font-weight="400" fill="#4b5663" text-anchor="start">Network name</text><rect x="20" y="62" width="160" height="22" rx="4" fill="#ffffff" stroke="#8b98a5" stroke-width="2"/><text x="28" y="78" font-size="13" font-weight="700" fill="#14181d" text-anchor="start">&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</text><rect x="112" y="89" width="68" height="20" rx="4" fill="#0a7fb0" stroke="#0a7fb0" stroke-width="2"/><text x="146" y="103" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">Connect</text></svg>
+      <p>Type your network name and password when asked.</p>
+      <p class="note">Not asked? The ticker shows a hotspot name and PIN. Join it on your phone, using the PIN as the password, and finish on the page that opens.</p>
+    </li>
+    <li class="step last" data-path="esp">
+      <span class="num" aria-hidden="true">5</span>
+      <h2>Done</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="The ticker screen showing an example price"><rect x="8" y="12" width="184" height="96" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="20" y="24" width="160" height="72" rx="4" fill="#020304" stroke="#2a333e" stroke-width="2"/><text x="28" y="41" font-size="11" font-weight="700" fill="#7ddcff" text-anchor="start">XRP/RLUSD</text><text x="172" y="41" font-size="11" font-weight="700" fill="#7ddcff" text-anchor="end">LIVE</text><text x="100" y="72" font-size="28" font-weight="700" fill="#7ddcff" text-anchor="middle">$1.5302</text><text x="28" y="89" font-size="10" font-weight="700" fill="#7ddcff" text-anchor="start">1.5311</text><text x="172" y="89" font-size="10" font-weight="700" fill="#7ddcff" text-anchor="end">1.5294</text></svg>
+      <p>A live price appears on the screen.</p>
+      <p class="note">To choose pairs and alerts, tap the board's button until the network screen shows. Open its IP address in your browser.</p>
+    </li>
+    <li class="step" data-path="t114" hidden>
+      <span class="num" aria-hidden="true">2</span>
+      <h2>Download</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="A firmware file being downloaded"><path d="M60 8 H116 L142 34 V112 H60 Z" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><path d="M101 34 V72 M85 58 L101 74 L117 58" fill="none" stroke="#23c4ff" stroke-width="6" stroke-linecap="round"/><text x="101" y="100" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle">.uf2</text></svg>
+      <p>The file goes to your Downloads folder.</p>
+      <a class="btn" id="t114-download" href="https://github.com/justinnevins/xrp-ticker/releases/latest/download/xrp-ticker-t114.uf2" download>Download firmware</a>
+    </li>
+    <li class="step" data-path="t114" hidden>
+      <span class="num" aria-hidden="true">3</span>
+      <h2>Press reset twice</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="Pressing reset twice makes a drive appear"><rect x="12" y="34" width="92" height="62" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="24" y="46" width="52" height="38" rx="3" fill="#020304" stroke="#2a333e" stroke-width="2"/><circle cx="90" cy="54" r="7" fill="#f5b544"/><text x="90" y="24" font-size="16" font-weight="700" fill="#f5b544" text-anchor="middle">x2</text><path d="M112 65 H130 M122 57 L131 65 L122 73" fill="none" stroke="#8b98a5" stroke-width="3"/><rect x="138" y="44" width="52" height="42" rx="6" fill="#1d242d" stroke="#23c4ff" stroke-width="2"/><text x="164" y="70" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="middle">Drive</text></svg>
+      <p>Plug the T114 into USB, then press reset twice, quickly. A drive appears.</p>
+      <p class="note">No drive? Try again a little faster, with a USB data cable.</p>
+    </li>
+    <li class="step" data-path="t114" hidden>
+      <span class="num" aria-hidden="true">4</span>
+      <h2>Drag the file over</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="Dragging the file onto the drive"><rect x="14" y="30" width="52" height="64" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><text x="40" y="67" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle">.uf2</text><path d="M78 62 H122 M112 52 L124 62 L112 72" fill="none" stroke="#23c4ff" stroke-width="4" stroke-dasharray="9 5"/><rect x="134" y="34" width="56" height="54" rx="6" fill="#1d242d" stroke="#23c4ff" stroke-width="2"/><text x="162" y="66" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="middle">Drive</text></svg>
+      <p>Drop the file onto the drive. The T114 restarts and shows "Not set up".</p>
+      <p class="note">This replaces Meshtastic. To update later, repeat these steps. Settings stay.</p>
+    </li>
+    <li class="step last" data-path="t114" hidden>
+      <span class="num" aria-hidden="true">5</span>
+      <h2>Link your ticker</h2>
+      <svg class="art" viewBox="0 0 200 120" role="img" aria-label="The ticker sends prices to the T114 by radio"><rect x="10" y="37" width="84" height="46" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="24" y="45" width="46" height="30" rx="3" fill="#020304" stroke="#2a333e" stroke-width="2"/><text x="47" y="65" font-size="12" font-weight="700" fill="#7ddcff" text-anchor="middle">XRP</text><rect x="5" y="54" width="8" height="12" rx="2" fill="#8b98a5" stroke="#8b98a5" stroke-width="2"/><circle cx="82" cy="50" r="4" fill="none" stroke="#8b98a5"/><circle cx="82" cy="70" r="4" fill="none" stroke="#8b98a5"/><g fill="none" stroke="#23c4ff" stroke-width="3" stroke-linecap="round"><path d="M104 50 Q112 60 104 70"/><path d="M114 42 Q128 60 114 78"/></g><rect x="136" y="32" width="56" height="56" rx="6" fill="#1d242d" stroke="#3a4654" stroke-width="2"/><rect x="142" y="40" width="44" height="40" rx="3" fill="#020304" stroke="#2a333e" stroke-width="2"/><text x="164" y="57" font-size="11" font-weight="700" fill="#7ddcff" text-anchor="middle">XRP</text><text x="164" y="72" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">$1.53</text></svg>
+      <p>Give the T114 your ticker's channel link and turn on the feed.</p>
+      <a class="btn" href="t114.html#set-h">Set up the link</a>
+    </li>
+  </ol>
+
+  <section class="card" data-path="esp" aria-labelledby="update-h">
+    <h2 id="update-h">Already have a ticker?</h2>
     <p>Update it over USB and keep your settings. Leave "Erase device" unticked if you are asked. On Wi-Fi you can also use the Update button in the ticker's settings page.</p>
-    <div class="install">
-      <esp-web-install-button id="updater" manifest="firmware/manifest-update.json">
-        <button slot="activate" type="button">Update over USB</button>
-        <span slot="unsupported" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux.</span>
-        <span slot="not-allowed" class="unsupported">Use Chrome or Edge on Windows, Mac or Linux.</span>
-      </esp-web-install-button>
-    </div>
-    </div>
-    <div id="t114-steps" hidden>
-    <ol>
-      <li>Click Download. The file goes to your Downloads folder.
-        <div class="install"><a class="btn" id="t114-download" href="https://github.com/justinnevins/xrp-ticker/releases/latest/download/xrp-ticker-t114.uf2" download>Download T114 firmware</a></div></li>
-      <li>Plug the T114 into USB, then press its reset button twice quickly. A new drive appears, like a USB stick.</li>
-      <li>Drag the downloaded file onto that drive. The T114 restarts and shows "Not set up".</li>
-    </ol>
-    <p class="note">No drive after two presses? Press twice again, a little faster, and use a USB data cable. This replaces Meshtastic on the T114. To update later, repeat these steps. Settings stay.</p>
-    <p><a href="t114.html#set-h">Next: link the T114 to your ticker</a></p>
-    </div>
+    <esp-web-install-button id="updater" manifest="firmware/manifest-update.json">
+      <button class="btn secondary" slot="activate" type="button">Update over USB</button>
+      <span slot="unsupported" class="note">Use Chrome or Edge on Windows, Mac or Linux.</span>
+      <span slot="not-allowed" class="note">Use Chrome or Edge on Windows, Mac or Linux.</span>
+    </esp-web-install-button>
   </section>
 
-  <section class="card" id="after" aria-labelledby="after-h">
-    <h2 id="after-h">After install</h2>
-    <p>Open the address on the ticker's Network view, <code>http://xrp-ticker-XXXX.local</code>, to pick your pair and node. XXXX matches the hotspot name the ticker showed during setup.</p>
-    <p class="note">No Wi-Fi prompt? The ticker shows a hotspot name and PIN. On your phone, join that network with the PIN as the password, then finish setup on the page that opens.</p>
-  </section>
-
-  <details>
+  <details data-path="esp">
     <summary>Drivers</summary>
     <ul>
       <li>Heltec V4: no driver needed on any system. It shows up as USB JTAG/serial debug unit</li>
@@ -119,11 +159,6 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
       <li>macOS: none</li>
     </ul>
   </details>
-
-  <section class="card" aria-labelledby="t114-h">
-    <h2 id="t114-h">Second screen</h2>
-    <p>A Heltec Mesh Node T114 can show your ticker's prices on a color screen, over the LoRa mesh. To install it, pick Heltec T114 under Your board above. <a href="t114.html">T114 setup page</a></p>
-  </section>
 
   <p class="note">Hardware: <a href="https://heltec.org/project/wifi-lora-32-v3/" rel="noopener">Heltec WiFi LoRa 32 V3</a> or <a href="https://heltec.org/project/wifi-lora-32-v4/" rel="noopener">V4</a>, and optionally a <a href="https://heltec.org/project/mesh-node-t114/" rel="noopener">Heltec Mesh Node T114</a></p>
 </main>
@@ -138,19 +173,19 @@ var boards = {
   v4: { name: "Heltec V4", port: "USB JTAG/serial debug unit", manifest: "firmware/manifest-v4.json", update: "firmware/manifest-update-v4.json" },
   t114: { name: "Heltec T114", uf2: true }
 };
-document.querySelectorAll('input[name="board"]').forEach(function (r) {
-  r.addEventListener("change", function () {
-    var b = boards[r.value];
-    document.getElementById("esp-steps").hidden = !!b.uf2;
-    document.getElementById("after").hidden = !!b.uf2;
-    document.getElementById("t114-steps").hidden = !b.uf2;
-    if (b.uf2) return;
-    document.getElementById("installer").setAttribute("manifest", b.manifest);
-    document.getElementById("updater").setAttribute("manifest", b.update);
-    document.getElementById("board-name").textContent = b.name;
-    document.getElementById("port-name").textContent = b.port;
+function showBoard() {
+  var b = boards[document.querySelector('input[name="board"]:checked').value];
+  document.querySelectorAll("[data-path]").forEach(function (el) {
+    el.hidden = el.getAttribute("data-path") !== (b.uf2 ? "t114" : "esp");
   });
-});
+  if (b.uf2) return;
+  document.getElementById("installer").setAttribute("manifest", b.manifest);
+  document.getElementById("updater").setAttribute("manifest", b.update);
+  document.getElementById("board-name").textContent = b.name;
+  document.getElementById("port-name").textContent = b.port;
+}
+document.querySelectorAll('input[name="board"]').forEach(function (r) { r.addEventListener("change", showBoard); });
+showBoard();  // the browser may restore an earlier choice on reload
 fetch("firmware/manifest.json", { cache: "no-cache" })
   .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
   .then(function (m) { if (m && m.version) document.getElementById("fw-version").textContent = "v" + m.version; })
