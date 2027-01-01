@@ -24,6 +24,9 @@
 - Choosing a different token clears that price's alert levels.
 - The website's waitlist form turns away the simplest bots.
 
+### Changed
+- The product page shows a photo of the real ticker in place of a drawing, and shows it first on phones. It says the case shown is not the one that ships and that shipping is extra.
+
 ## 2.8.0
 
 ### Added
