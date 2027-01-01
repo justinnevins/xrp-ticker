@@ -34,7 +34,7 @@ No port in the list? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Pick your pair and node
 
-Open http://xrp-ticker-XXXX.local in a browser on the same network. XXXX is the 4 characters after `XRPT-` in the setup hotspot name, and the Network view of the screen shows the full address. Each ticker has its own, so two tickers on one network do not clash. If the name does not load, use the IP address shown on the Network view.
+Open http://xrp-ticker-XXXX.local in a browser on the same network. XXXX is the 4 characters after `XRPT-` in the setup hotspot name, which the installer page cannot know in advance. The Network view of the screen shows the ticker's IP address. Each ticker has its own, so two tickers on one network do not clash. If the name does not load, use the IP address shown on the Network view.
 
 The settings app has seven tabs:
 
