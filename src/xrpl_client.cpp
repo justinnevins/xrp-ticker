@@ -238,6 +238,8 @@ struct PairRound {
 Config g_c;  // task-local copy of the config
 volatile bool g_reconfigure = false;
 volatile bool g_taskStarted = false;
+volatile bool g_pause = false;
+volatile bool g_paused = false;
 
 WebSocketsClient *g_ws = nullptr;
 bool g_wsFirstLoop = false;
@@ -773,8 +775,10 @@ void clientTask(void *) {
       run = g_state.mode == Mode::Run;
     }
     // A receive-only ticker takes its prices from the mesh and talks to no node.
-    if (!run || !WiFi.isConnected() || stateReceiveOnly()) {
+    bool pause = g_pause;
+    if (pause || !run || !WiFi.isConnected() || stateReceiveOnly()) {
       if (g_ws) teardown();
+      g_paused = pause;
       g_nextAttemptMs = 0;
       vTaskDelay(pdMS_TO_TICKS(200));
       continue;
@@ -888,6 +892,13 @@ void xrplBegin() {
   if (g_taskStarted) return;
   g_taskStarted = true;
   xTaskCreatePinnedToCore(clientTask, "xrpl", 12288, nullptr, 2, nullptr, 0);
+}
+
+void xrplPause(bool pause) {
+  g_paused = false;
+  g_pause = pause;
+  // The task may be in the middle of connecting, which can take several seconds.
+  for (int i = 0; pause && g_taskStarted && !g_paused && i < 300; i++) vTaskDelay(pdMS_TO_TICKS(50));
 }
 
 void xrplReconfigure() { g_reconfigure = true; }
