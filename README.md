@@ -1,12 +1,12 @@
 # XRP Ticker
 
-Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3, with an optional second screen on a Heltec T114 over LoRa. Set it up in your browser. No code, no drivers to build, no files to edit.
+Live XRP prices from the XRPL DEX on a Heltec WiFi LoRa 32 V3 or V4, with an optional second screen on a Heltec T114 over LoRa. Set it up in your browser. No code, no drivers to build, no files to edit.
 
-![XRP Ticker on a Heltec WiFi LoRa 32 V3](docs/ticker-demo.jpg)
+![XRP Ticker on a Heltec WiFi LoRa 32](docs/ticker-demo.jpg)
 
 ## What it is
 
-XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) (ESP32-S3 with a built-in OLED). It reads prices straight from the XRP Ledger decentralized exchange and shows them on the screen.
+XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) and [V4](https://heltec.org/project/wifi-lora-32-v4/) (ESP32-S3 with a built-in OLED). It reads prices straight from the XRP Ledger decentralized exchange and shows them on the screen.
 
 - Track up to 4 pairs, such as XRP/USD, XRP/RLUSD and XRP/SOLO. Add any issued currency.
 - Views: price, 24 hour chart, wallet portfolio, network stats and an optional logo view with the XRP symbol.
@@ -22,11 +22,11 @@ XRP Ticker is firmware for the [Heltec WiFi LoRa 32 V3](https://heltec.org/proje
 
 ## Install in 3 steps
 
-You need a Heltec WiFi LoRa 32 V3, a USB cable that carries data, and Chrome or Edge on Windows, macOS or Linux. Safari and Firefox cannot talk to USB devices.
+You need a Heltec WiFi LoRa 32 V3 or V4, a USB cable that carries data, and Chrome or Edge on Windows, macOS or Linux. Safari and Firefox cannot talk to USB devices.
 
 1. Plug the board into your computer.
-2. Open the installer page: https://justinnevins.github.io/xrp-ticker/install.html
-3. Click Install, pick the serial port, and enter your Wi-Fi name and password when asked.
+2. Open the installer page: https://xrpticker.com/install.html
+3. Pick your board (Heltec V3 or V4), click Install, pick the serial port, and enter your Wi-Fi name and password when asked.
 
 The ticker joins your Wi-Fi and shows a price. A fresh install erases any saved settings. To update and keep your settings, see [Updating](#updating).
 
@@ -98,7 +98,7 @@ It restarts and waits for the first prices. Pairs, symbols and decimals come fro
 
 ## Second screen: Heltec T114
 
-A Heltec Mesh Node T114 can show your ticker's prices on its color screen, anywhere within LoRa range, with no Wi-Fi at that end. It listens on the same private channel and never transmits. Turn on **Feed display nodes every (minutes)** on the ticker's Meshtastic card, then follow [docs/T114.md](docs/T114.md). The T114 shows the pairs, currency symbols and decimals you set on the ticker, so there is nothing else to set on it. Setup runs in your browser at [justinnevins.github.io/xrp-ticker/t114.html](https://justinnevins.github.io/xrp-ticker/t114.html).
+A Heltec Mesh Node T114 can show your ticker's prices on its color screen, anywhere within LoRa range, with no Wi-Fi at that end. It listens on the same private channel and never transmits. Turn on **Feed display nodes every (minutes)** on the ticker's Meshtastic card, then follow [docs/T114.md](docs/T114.md). The T114 shows the pairs, currency symbols and decimals you set on the ticker, so there is nothing else to set on it. Setup runs in your browser at [xrpticker.com/t114.html](https://xrpticker.com/t114.html).
 
 ## Setup mode
 
@@ -128,7 +128,7 @@ Set an admin password on the Wi-Fi tab if others share your network. The web app
 
 ## Hardware
 
-- Ticker: [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/).
+- Ticker: [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) or [V4](https://heltec.org/project/wifi-lora-32-v4/).
 - Optional display node: [Heltec Mesh Node T114](https://heltec.org/project/mesh-node-t114/) with its TFT screen.
 - Heltec WiFi LoRa 32 V4: tested on hardware (setup, prices, updates and the LoRa radio). Pick "Heltec V4" in the browser installer. Each release has `xrp-ticker-v4-factory.bin` and `xrp-ticker-v4-app.bin`; use the V4 app file for updates.
 
