@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.2
+
+- The installer page is now five steps shown left to right, each with a picture.
+- Fixed the broken link to the Heltec V3 USB driver (CP210x).
+- No firmware changes apart from the version number.
+
 ## 2.10.1
 
 - Fixed: a Heltec V3 could fail to check for or install an update while connected to its price node. The ticker now closes that connection for the few seconds it needs.
