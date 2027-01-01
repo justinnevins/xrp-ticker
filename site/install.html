@@ -39,8 +39,6 @@ h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-3); }
 .btn.secondary { width: auto; background: none; color: var(--primary); border: 1px solid var(--primary); }
 .note { color: var(--muted); font-size: var(--fs-sm); }
 p.note { margin: var(--space-3) 0 0; }
-#update { scroll-margin-top: var(--space-4); }
-#update:target { border: 2px solid var(--primary); box-shadow: 0 0 0 4px rgba(35, 196, 255, .35); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .board { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .board label { display: flex; align-items: center; gap: var(--space-2); min-height: 56px; padding: var(--space-2); border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
@@ -96,7 +94,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
         <span slot="unsupported" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
         <span slot="not-allowed" class="note">Use Chrome or Edge on Windows, Mac or Linux. Safari and Firefox cannot talk to USB devices.</span>
       </esp-web-install-button>
-      <p class="note">A fresh install erases saved settings. <a href="#update" id="update-link">Update instead</a></p>
+      <p class="note">A fresh install erases saved settings. <a id="update-instead" href="#update-h">Update instead</a></p>
     </li>
     <li class="step" data-path="esp">
       <span class="num" aria-hidden="true">4</span>
@@ -142,7 +140,7 @@ footer { color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var
     </li>
   </ol>
 
-  <section class="card" id="update" data-path="esp" aria-labelledby="update-h">
+  <section class="card" data-path="esp" aria-labelledby="update-h">
     <h2 id="update-h">Already have a ticker?</h2>
     <p>Update it over USB and keep your settings. Leave "Erase device" unticked if you are asked. On Wi-Fi you can also use the Update button in the ticker's settings page.</p>
     <esp-web-install-button id="updater" manifest="firmware/manifest-update.json">
@@ -188,6 +186,13 @@ function showBoard() {
 }
 document.querySelectorAll('input[name="board"]').forEach(function (r) { r.addEventListener("change", showBoard); });
 showBoard();  // the browser may restore an earlier choice on reload
+// "Update instead" starts the USB update. The anchor alone looks dead when its
+// section is already on screen; it stays as the fallback without Web Serial.
+document.getElementById("update-instead").addEventListener("click", function (e) {
+  if (!navigator.serial || !customElements.get("esp-web-install-button")) return;
+  e.preventDefault();
+  document.querySelector('#updater [slot="activate"]').click();
+});
 fetch("firmware/manifest.json", { cache: "no-cache" })
   .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
   .then(function (m) { if (m && m.version) document.getElementById("fw-version").textContent = "v" + m.version; })
