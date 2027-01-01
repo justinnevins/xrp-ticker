@@ -44,7 +44,7 @@ Plug in the board, then use either method:
 - Device Manager: open Ports (COM & LPT). Look for "Silicon Labs CP210x USB to UART Bridge (COM5)". The number in brackets is your port.
 - PowerShell: run `[System.IO.Ports.SerialPort]::GetPortNames()`, or `pio device list` if `pio` is on your PATH.
 
-No port shows up? Install the [CP210x driver](https://www.silabs.com/developer/usb-to-uart-bridge-vcp-drivers), and try another cable. See [Troubleshooting](TROUBLESHOOTING.md).
+No port shows up? Install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads), and try another cable. See [Troubleshooting](TROUBLESHOOTING.md).
 
 PlatformIO finds the port on its own. To pin it, add `upload_port = COM5` and `monitor_port = COM5` to the `[env:heltec_v3]` section of `platformio.ini`. Do not commit that change.
 

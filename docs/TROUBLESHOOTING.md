@@ -10,7 +10,7 @@
 
 ### Windows
 
-Open Device Manager and look under Ports (COM & LPT). If the board shows up under Other devices with a warning icon, install the [Silicon Labs CP210x driver](https://www.silabs.com/developer/usb-to-uart-bridge-vcp-drivers), then unplug and replug the board.
+Open Device Manager and look under Ports (COM & LPT). If the board shows up under Other devices with a warning icon, install the [Silicon Labs CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads), then unplug and replug the board.
 
 ### macOS
 
