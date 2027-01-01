@@ -180,6 +180,14 @@ const char *download(const upd::Info &info) {
       continue;
     }
     lastData = millis();
+    // BENCH BUILD ONLY: drop the connection every 300 kB.
+    static size_t cutAt = 300000;
+    if (done == 0) cutAt = 300000;
+    if (!strcmp(FW_VERSION, "2.9.99") && done >= cutAt) {
+      cutAt += 300000;
+      xlog("bench: dropping at %u", (unsigned)done);
+      in->stop();
+    }
     if (done < sizeof(head)) {
       size_t c = sizeof(head) - done < (size_t)n ? sizeof(head) - done : (size_t)n;
       memcpy(head + done, buf, c);
